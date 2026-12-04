@@ -68,7 +68,7 @@ const ICONS = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
 };
 const icon = (n, s = 22) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-const LOGO = (s = 30) => `<img src="/icons/logo.svg" width="${s}" height="${s}" alt="" style="border-radius:${Math.round(s * .23)}px;flex:none">`;
+const LOGO = (s = 30) => `<img src="/icons/logo.svg?v=3" width="${s}" height="${s}" alt="" style="border-radius:${Math.round(s * .23)}px;flex:none">`;
 
 const NAV = [
   { id: 'hoje', l: 'Hoje' }, { id: 'rotina', l: 'Rotina' }, { id: 'saude', l: 'Saúde' }, { id: 'fin', l: 'Dinheiro' },
@@ -591,18 +591,18 @@ const empty = m => `<p class="empty">${m}</p>`;
 const prog = (pct, cls = '') => `<div class="prog ${cls}" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
 const rate = (k, v, d) => `<div class="rate" role="group" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(i => `<button class="${v === i ? 'on' : ''}" aria-pressed="${v === i}" data-a="sdv" data-p="${k}:${i}" data-d="${d}">${i}</button>`).join('')}</div>`;
 const checkRow = (id, a, done, text, sub = '', right = '', d = '') => `<div class="li ${done ? 'dn' : ''}"><input type="checkbox" class="cb" data-a="${a}" data-p="${esc(id)}" ${d ? `data-d="${d}"` : ''} ${done ? 'checked' : ''} aria-label="${esc(text)}"><div class="grow"><div class="t">${esc(text)}</div>${sub ? `<div class="muted sm">${sub}</div>` : ''}</div>${right}</div>`;
-const ring = pct => { const c = 2 * Math.PI * 18; return `<div class="ring" role="img" aria-label="${pct}% do dia concluído"><svg viewBox="0 0 44 44" width="68" height="68"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#ffd27a" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(pct / 100 * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 22 22)"/></svg><b>${pct}%</b></div>`; };
+const ring = pct => { const c = 2 * Math.PI * 18; return `<div class="ring" role="img" aria-label="${pct}% do dia concluído"><svg viewBox="0 0 44 44" width="72" height="72"><circle cx="22" cy="22" r="18" fill="none" style="stroke:var(--track)" stroke-width="4.5"/><circle class="rp" cx="22" cy="22" r="18" fill="none" style="stroke:var(--accent)${pct ? "" : ";opacity:0"}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${(pct / 100 * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 22 22)"/></svg><b>${pct}%</b></div>`; };
 
 /* ============ telas ============ */
 function vLoading() {
-  return `<div class="onb"><div class="card" role="status"><div class="row">${LOGO(36)}<h2>Carregando seu Prumo</h2></div>${mode === 'erro' ? '<p class="alert bad">Não consegui abrir seus dados. Feche e abra a página de novo.</p>' : loadSlow ? '<p class="alert">A conexão está lenta. Continuo tentando; seus dados aparecem assim que chegarem.</p>' : '<p class="muted">Abrindo seus dados.</p>'}</div></div>`;
+  return `<div class="onb"><div class="card" role="status"><div class="row"><img class="loadleaf" src="/icons/logo.svg?v=3" alt=""><h2>Carregando seu Prumo</h2></div>${mode === 'erro' ? '<p class="alert bad">Não consegui abrir seus dados. Feche e abra a página de novo.</p>' : loadSlow ? '<p class="alert">A conexão está lenta. Continuo tentando; seus dados aparecem assim que chegarem.</p>' : '<p class="muted">Abrindo seus dados.</p>'}</div></div>`;
 }
 function vOnboard() {
-  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Rotina, saúde, dinheiro, metas e Palavra no mesmo lugar. Vou montar sua semana com escola integral, estudos, treino, empresa e hora de dormir. Depois você ajusta o que quiser.</p><div class="fld"><label for="onbName">Como você quer ser chamado?</label><input id="onbName" type="text" value="Lucas"></div><button class="btn pri big" data-a="onb">Montar meu Prumo</button><button class="btn ghost big" data-a="importar">Já tenho um backup (.json)</button><p class="muted sm">${mode === 'nuvem' ? 'Seus dados ficam na sua conta e aparecem no celular e no computador.' : 'Seus dados ficam guardados neste aparelho.'} Se você já usava o Prumo no Claude, baixe o backup lá em Ajustes e importe aqui.</p></div></div>`;
+  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg?v=3" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Rotina, saúde, dinheiro, metas e Palavra no mesmo lugar. Vou montar sua semana com escola integral, estudos, treino, empresa e hora de dormir. Depois você ajusta o que quiser.</p><div class="fld"><label for="onbName">Como você quer ser chamado?</label><input id="onbName" type="text" value="Lucas"></div><button class="btn pri big" data-a="onb">Montar meu Prumo</button><button class="btn ghost big" data-a="importar">Já tenho um backup (.json)</button><p class="muted sm">${mode === 'nuvem' ? 'Seus dados ficam na sua conta e aparecem no celular e no computador.' : 'Seus dados ficam guardados neste aparelho.'} Se você já usava o Prumo no Claude, baixe o backup lá em Ajustes e importe aqui.</p></div></div>`;
 }
 function vAuth() {
   const cad = ui.authTab === 'criar';
-  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Entre para ver sua rotina no celular e no computador, sempre igual, e receber avisos mesmo com o app fechado.</p>
+  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg?v=3" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Entre para ver sua rotina no celular e no computador, sempre igual, e receber avisos mesmo com o app fechado.</p>
   <div class="seg"><button class="${cad ? '' : 'on'}" data-a="authTab" data-p="entrar">Entrar</button><button class="${cad ? 'on' : ''}" data-a="authTab" data-p="criar">Criar conta</button></div>
   <form id="authForm" class="col" novalidate><div class="fld"><label for="aEmail">E-mail</label><input id="aEmail" type="email" autocomplete="email" inputmode="email" required value="${esc(ui.authEmail || '')}"></div>
   <div class="fld"><label for="aSenha">Senha${cad ? ' (mínimo 6 caracteres)' : ''}</label><input id="aSenha" type="password" autocomplete="${cad ? 'new-password' : 'current-password'}" required></div>
@@ -961,6 +961,7 @@ function render() {
   else root.innerHTML = vApp();
   window.scrollTo(0, y);
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) el.focus(); ui.focus = null; }
+  if (ui.pop) { const [a, p] = ui.pop; ui.pop = null; const el = [...document.querySelectorAll(`[data-a="${a}"],[data-c="${a}"]`)].find(x => (x.dataset.p || '') === p); if (el) { el.classList.add('pop'); el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true }); } }
 }
 function setPath(o, path, val) { const ks = path.split('.'); let x = o; ks.slice(0, -1).forEach(k => { x = x[k] || (x[k] = {}); }); x[ks[ks.length - 1]] = val; }
 function setDia(d, path, val, soft) {
@@ -1330,10 +1331,12 @@ A.expIcs = () => {
 /* ============ eventos ============ */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
+  if (el.dataset.a !== 'go') { ui.pop = [el.dataset.a, el.dataset.p || '']; setTimeout(() => { ui.pop = null; }, 800); }
   const f = A[el.dataset.a]; if (f) f(el.dataset.p, el, e);
 });
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-c]'); if (!el) return;
+  if (el.type === 'checkbox') ui.pop = [el.dataset.c, el.dataset.p || ''];
   const f = C[el.dataset.c]; if (f) f(el.value, el, el.dataset.p);
 });
 document.addEventListener('submit', e => { if (e.target.id === 'authForm') { e.preventDefault(); doAuth(); } });
