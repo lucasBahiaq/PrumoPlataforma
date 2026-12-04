@@ -62,6 +62,11 @@ function avisos(D, now) {
   if (on('tarefas') && tarefas.length) {
     [12 * 60, 18 * 60].forEach(t => { if (isTime(nm, t)) add(`t:${d}:${t}`, plural(tarefas.length, 'afazer pendente', 'afazeres pendentes'), tarefas.slice(0, 4).map(x => x.t).join(', ') + (tarefas.length > 4 ? '…' : '')); });
   }
+  // afazeres com horário marcado
+  if (on('tarefas')) {
+    const antes = Number(n.antes) || 0;
+    (R.tarefas || []).filter(t => !t.done && t.data === d && t.hora).forEach(t => { if (isTime(nm, toMin(t.hora) - antes)) add(`tk:${d}:${t.id}:${t.hora}`, antes ? `Às ${t.hora}` : 'Hora do afazer', t.t + (t.nota ? ' · ' + t.nota : '')); });
+  }
   // registro de sono
   if (on('manha') && dia.sonoH == null && isTime(nm, 9 * 60)) add(`s:${d}`, 'Como foi o sono?', 'Anote quantas horas você dormiu na última noite.');
   // água

@@ -1,5 +1,5 @@
 /* Prumo service worker: funciona offline, recebe notificações push e abre o app ao tocar nelas. */
-const CACHE = 'prumo-v4';
+const CACHE = 'prumo-v4.1';
 const CORE = ['/', '/index.html', '/app.js', '/config.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/icons/logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -65,7 +65,11 @@ const ICONS = {
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
-  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  leaf: '<path d="M12 3c4 2.6 5.6 6.6 4.3 10-.8 2.2-2.4 3.4-4.3 3.6-1.9-.2-3.5-1.4-4.3-3.6C6.4 9.6 8 5.6 12 3z"/><path d="M12 21V7"/>'
 };
 const icon = (n, s = 22) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const LOGO = (s = 30) => `<img src="/icons/logo.svg?v=3" width="${s}" height="${s}" alt="" style="border-radius:${Math.round(s * .23)}px;flex:none">`;
@@ -156,12 +160,41 @@ function migrate() {
   if (!S.feed) S.feed = { v: 1, itens: [] };
   if (!c.focoMin) c.focoMin = 25;
   if (S.rotina && !S.rotina.foco) S.rotina.foco = {};
+  if (!Array.isArray(c.catsT) || !c.catsT.length) c.catsT = ['Escola', 'Empresa', 'Pessoal', 'Estudos'];
+  if (!Array.isArray(c.hojeSec)) c.hojeSec = SECS.map(x => ({ id: x[0], on: true }));
+  SECS.forEach(x => { if (!c.hojeSec.some(y => y.id === x[0])) c.hojeSec.push({ id: x[0], on: true }); });
+  c.hojeSec = c.hojeSec.filter(y => SECS.some(x => x[0] === y.id));
+}
+const SECS = [['stats', 'Indicadores (água, sono, hábitos…)'], ['atencao', 'Precisa de atenção'], ['rotina', 'Rotina de hoje'], ['afazeres', 'Afazeres'], ['habitos', 'Hábitos de hoje'], ['feed', 'Atualizações'], ['foco', 'Foco'], ['humor', 'Como você está'], ['principio', 'Princípio do dia']];
+const CORES = { verde: ['#3d8a1f', '#eef5e4', '#8fd14f', '#1d2c17'], azul: ['#2f5fd6', '#eaf0fd', '#8aa8ff', '#1b2546'], roxo: ['#6d4ad6', '#f1ecfd', '#b39dff', '#2a2048'], laranja: ['#c2560f', '#fdf0e6', '#ffa463', '#3a2414'], rosa: ['#c03a76', '#fdebf3', '#ff8fbf', '#3d1a2b'], terra: ['#8a5a2b', '#f6ede0', '#d9a876', '#33261a'], musgo: ['#4f6b2c', '#eef2e4', '#a9c27a', '#232b18'] };
+const TCORES = ['', '#3d8a1f', '#2f6fe0', '#7a5af0', '#e0682f', '#d1558a', '#c79a14', '#16846f', '#6b7b8c'];
+const REP = { dia: 'todo dia', util: 'dias úteis', sem: 'toda semana', mes: 'todo mês' };
+const hojeSec = () => { const c = S.config; if (!Array.isArray(c.hojeSec)) migrate(); return c.hojeSec; };
+const catsT = () => (S.config && S.config.catsT) || ['Escola', 'Empresa', 'Pessoal', 'Estudos'];
+let lastLook = '';
+function applyLook() {
+  const c = S.config || {}, k = [c.cor || 'verde', c.fonte || 'normal', c.anim || 'on'].join('|');
+  if (k === lastLook) return; lastLook = k;
+  const [a, as, ad, ads] = CORES[c.cor] || CORES.verde;
+  let st = document.getElementById('lookCss'); if (!st) { st = document.createElement('style'); st.id = 'lookCss'; document.head.appendChild(st); }
+  st.textContent = `:root{--accent:${a};--accent-soft:${as}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:${ad};--accent-soft:${ads}}}:root[data-theme="dark"]{--accent:${ad};--accent-soft:${ads}}`;
+  document.documentElement.style.fontSize = c.fonte === 'grande' ? '112.5%' : '';
+  if (c.anim === 'off') document.documentElement.dataset.anim = 'off'; else delete document.documentElement.dataset.anim;
+}
+const calmo = () => (S.config && S.config.anim === 'off') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* folhas caindo para comemorar */
+function folhas(n = 26) {
+  if (calmo()) return;
+  const box = document.createElement('div'); box.className = 'folhas'; box.setAttribute('aria-hidden', 'true');
+  const cs = ['#8fd14f', '#6cb93a', '#a6dc6c', '#e9b949', '#f6e4b8'];
+  box.innerHTML = Array.from({ length: n }, () => { const x = Math.random() * 100, dl = Math.random() * .6, du = 1.8 + Math.random() * 1.4, r = Math.random() * 360, sz = 12 + Math.random() * 14, dx = (Math.random() - .5) * 160; return `<i style="left:${x}%;width:${sz}px;height:${sz * 1.35}px;background:${cs[Math.floor(Math.random() * cs.length)]};animation-delay:${dl}s;animation-duration:${du}s;--r:${r}deg;--dx:${dx}px"></i>`; }).join('');
+  document.body.appendChild(box); setTimeout(() => box.remove(), 3800);
 }
 
 /* ============ estado e persistência ============ */
 const KEYS = ['config', 'rotina', 'saude', 'fin', 'metas', 'proj', 'estudos', 'palavra', 'pessoas', 'diario', 'feed'];
 let S = {}, db = null, dl = null, base = null, ready = false, mode = 'load', loadSlow = false, syncOk = true, modalN = 0, lastTab = '';
-const ui = { tab: 'hoje', rd: new Date().getDay(), rsub: 'semana', tf: 'Todas', sd: '', w: 'pessoal', fsub: 'resumo', mes: mesOf(today()), pv: 'kanban', openProj: null, itag: '', ma: 'Todas', msub: 'metas', psub: 'leitura', dsub: 'diario', timer: null, focus: null, lq: 'abertos', rotAll: false, qDia: 'hoje', feedMais: false, feedAntes: false, authTab: 'entrar', authMsg: '', authEmail: '' };
+const ui = { tab: 'hoje', rd: new Date().getDay(), rsub: 'semana', tf: 'Todas', sd: '', w: 'pessoal', fsub: 'resumo', mes: mesOf(today()), pv: 'kanban', openProj: null, itag: '', ma: 'Todas', msub: 'metas', psub: 'leitura', dsub: 'diario', timer: null, focus: null, lq: 'abertos', rotAll: false, qDia: 'hoje', feedMais: false, feedAntes: false, authTab: 'entrar', authMsg: '', authEmail: '', pulados: [], nowAnim: '', ringFrom: null, ringTo: null };
 const dirty = {}, writing = {}, pend = {}, tmr = {}, lastJ = {};
 const LS = 'prumo:';
 const lsGet = k => { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
@@ -377,6 +410,7 @@ function fieldHTML(f, v) {
     const o = (f.o || []).map(x => { const [val, lab] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`; }).join('');
     return `<div class="fld">${L}<select id="${id}" name="${f.k}">${o}</select></div>`;
   }
+  if (f.t === 'cor') return `<div class="fld"><span class="lbl">${esc(f.l)}</span><div class="sw">${TCORES.map((x, i) => `<label class="swc" title="${x ? 'Cor ' + i : 'Sem cor'}"><input type="radio" name="${f.k}" value="${x}" ${(v || '') === x ? 'checked' : ''}><span style="${x ? 'background:' + x : ''}" class="${x ? '' : 'none'}"></span></label>`).join('')}</div></div>`;
   if (f.t === 'chk') return `<div class="fld"><label class="chk" for="${id}"><input type="checkbox" id="${id}" name="${f.k}" ${v ? 'checked' : ''}> ${esc(f.l)}</label></div>`;
   if (f.t === 'days') return `<div class="fld"><span class="lbl">${esc(f.l)}</span><div class="days">${DOW.map((n, i) => `<label class="dchip"><input type="checkbox" name="${f.k}" value="${i}" ${(v || []).includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
   const type = f.t === 'num' ? 'number' : f.t === 'date' ? 'date' : f.t === 'time' ? 'time' : f.t === 'tel' ? 'tel' : 'text';
@@ -388,15 +422,16 @@ function collect(form, fields) {
     if (f.t === 'note') continue;
     if (f.t === 'days') o[f.k] = [...form.querySelectorAll(`[name="${f.k}"]:checked`)].map(x => +x.value);
     else if (f.t === 'chk') o[f.k] = form.elements[f.k].checked;
+    else if (f.t === 'cor') o[f.k] = (form.querySelector(`[name="${f.k}"]:checked`) || {}).value || '';
     else { let v = form.elements[f.k].value; if (f.t === 'num') v = v === '' ? null : Number(v); else v = v.trim(); o[f.k] = v; }
   }
   return o;
 }
 function openForm(o) {
   const bg = document.createElement('div'); bg.className = 'mbg';
-  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><h3>${esc(o.title)}</h3><form novalidate>${o.fields.map(f => fieldHTML(f, (o.vals || {})[f.k])).join('')}<p class="err" hidden></p><div class="mact">${o.onDel ? '<button type="button" class="btn bad sm" data-m="del">Excluir</button>' : ''}<span class="sp"></span>${o.noCancel ? '' : '<button type="button" class="btn ghost" data-m="x">Cancelar</button>'}<button type="submit" class="btn pri">${o.ok || 'Salvar'}</button></div></form></div>`;
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><h3>${esc(o.title)}</h3><form novalidate>${o.fields.map(f => f.half ? `<div class="half">${fieldHTML(f, (o.vals || {})[f.k])}</div>` : fieldHTML(f, (o.vals || {})[f.k])).join('')}<p class="err" hidden></p><div class="mact">${o.onDel ? '<button type="button" class="btn bad sm" data-m="del">Excluir</button>' : ''}<span class="sp"></span>${o.noCancel ? '' : '<button type="button" class="btn ghost" data-m="x">Cancelar</button>'}<button type="submit" class="btn pri">${o.ok || 'Salvar'}</button></div></form></div>`;
   document.body.appendChild(bg); modalN++;
-  const end = () => { bg.remove(); modalN = Math.max(0, modalN - 1); render(); };
+  const end = () => { if (bg.dataset.closing) return; bg.dataset.closing = '1'; modalN = Math.max(0, modalN - 1); const fin = () => { bg.remove(); render(); }; if (calmo()) fin(); else { bg.classList.add('closing'); setTimeout(fin, 200); } };
   const form = bg.querySelector('form');
   form.addEventListener('submit', e => {
     e.preventDefault();
@@ -591,7 +626,7 @@ const empty = m => `<p class="empty">${m}</p>`;
 const prog = (pct, cls = '') => `<div class="prog ${cls}" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
 const rate = (k, v, d) => `<div class="rate" role="group" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(i => `<button class="${v === i ? 'on' : ''}" aria-pressed="${v === i}" data-a="sdv" data-p="${k}:${i}" data-d="${d}">${i}</button>`).join('')}</div>`;
 const checkRow = (id, a, done, text, sub = '', right = '', d = '') => `<div class="li ${done ? 'dn' : ''}"><input type="checkbox" class="cb" data-a="${a}" data-p="${esc(id)}" ${d ? `data-d="${d}"` : ''} ${done ? 'checked' : ''} aria-label="${esc(text)}"><div class="grow"><div class="t">${esc(text)}</div>${sub ? `<div class="muted sm">${sub}</div>` : ''}</div>${right}</div>`;
-const ring = pct => { const c = 2 * Math.PI * 18; return `<div class="ring" role="img" aria-label="${pct}% do dia concluído"><svg viewBox="0 0 44 44" width="72" height="72"><circle cx="22" cy="22" r="18" fill="none" style="stroke:var(--track)" stroke-width="4.5"/><circle class="rp" cx="22" cy="22" r="18" fill="none" style="stroke:var(--accent)${pct ? "" : ";opacity:0"}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${(pct / 100 * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 22 22)"/></svg><b>${pct}%</b></div>`; };
+const ring = pct => { const c = 2 * Math.PI * 18, from = ui.ringFrom == null ? 0 : ui.ringFrom; ui.ringTo = pct; const da = v => `${(v / 100 * c).toFixed(1)} ${c.toFixed(1)}`; return `<div class="ring" role="img" aria-label="${pct}% do dia concluído"><svg viewBox="0 0 44 44" width="72" height="72"><circle cx="22" cy="22" r="18" fill="none" style="stroke:var(--track)" stroke-width="4.5"/><circle class="rp" cx="22" cy="22" r="18" fill="none" style="stroke:var(--accent)${pct || from ? "" : ";opacity:0"}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${da(from)}" data-to="${da(pct)}" transform="rotate(-90 22 22)"/></svg><b>${pct}%</b></div>`; };
 
 /* ============ telas ============ */
 function vLoading() {
@@ -630,6 +665,38 @@ function vMais() {
 }
 
 /* ---- Hoje ---- */
+const tMeta = (t, extra) => [esc(t.cat || ''), extra, t.hora ? '⏰ ' + t.hora : '', t.rep ? '↻ ' + REP[t.rep] : '', t.nota ? esc(t.nota.length > 40 ? t.nota.slice(0, 40) + '…' : t.nota) : ''].filter(Boolean).join(' · ');
+const emTxt = m => m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? pad(m % 60) : '');
+const PRI = { alta: 0, 'média': 1, baixa: 2 };
+/* tudo o que ainda falta fazer hoje, na ordem em que faz sentido fazer */
+function filaDia(d) {
+  const nm = nowMin(), R = S.rotina, fe = R.feito[d] || [], bl = blocosDia(d).filter(b => b.cat !== 'sono'), out = [];
+  const atual = bl.find(b => toMin(b.ini) <= nm && nm < fimDe(b));
+  if (atual && !fe.includes(atual.id)) out.push({ k: 'b:' + atual.id, tipo: 'Rotina', ic: 'rotina', id: atual.id, a: 'togBloco', t: atual.t, dot: 'c-' + atual.cat, sub: `Agora · até ${atual.fim || '…'}`, tags: [CATS[atual.cat]] });
+  R.tarefas.filter(t => !t.done && t.data && t.data <= d)
+    .sort((a, b) => (a.data < d) - (b.data < d) ? (b.data < d) - (a.data < d) : ((a.hora || '99') < (b.hora || '99') ? -1 : (a.hora || '99') > (b.hora || '99') ? 1 : (PRI[a.pri] ?? 1) - (PRI[b.pri] ?? 1)))
+    .forEach(t => out.push({ k: 't:' + t.id, tipo: 'Afazer', ic: 'task', id: t.id, a: 'togTarefa', t: t.t, cor: t.cor, nota: t.nota, sub: t.data < d ? 'Atrasado desde ' + fmtD(t.data) : t.hora ? 'Às ' + t.hora : 'Para hoje', tags: [t.cat, t.pri === 'alta' ? '!alta' : '', t.rep ? '↻ ' + REP[t.rep] : ''] }));
+  habsDia(d).filter(h => !habDone(h, d)).forEach(h => out.push({ k: 'h:' + h.id, tipo: 'Hábito', ic: 'hoje', id: h.id, a: 'togHab', t: h.t, cor: 'var(--good)', sub: 'Hábito de hoje', tags: [streak(h) ? streak(h) + ' dias seguidos' : ''] }));
+  bl.filter(b => toMin(b.ini) > nm && !fe.includes(b.id)).forEach(b => out.push({ k: 'b:' + b.id, tipo: 'Rotina', ic: 'rotina', id: b.id, a: 'togBloco', t: b.t, dot: 'c-' + b.cat, sub: `Às ${b.ini}${b.fim ? '–' + b.fim : ''} · em ${emTxt(toMin(b.ini) - nm)}`, tags: [CATS[b.cat]] }));
+  return out;
+}
+function vAgora(d) {
+  const all = filaDia(d); let fila = all.filter(x => !ui.pulados.includes(x.k));
+  if (!fila.length && all.length) { ui.pulados = []; fila = all; }
+  const fe = (S.rotina.feito[d] || []).length + S.rotina.tarefas.filter(t => t.done && t.doneAt === d).length + (S.rotina.hab[d] || []).length;
+  if (!fila.length) return `<div class="now-card now-ok ${ui.nowAnim}" id="nowCard"><div class="now-leaf">${icon('leaf', 28)}</div><div class="grow"><h2>Tudo feito por hoje</h2><p class="muted sm">${fe ? `${fe} coisa${fe > 1 ? 's' : ''} concluída${fe > 1 ? 's' : ''}. ` : ''}Descanse e prepare o amanhã.</p></div>${btn(icon('plus', 16) + ' Afazer', 'novaTarefa', '', 'sm')}</div>`;
+  const it = fila[0], tot = fe + all.length, pos = fe + 1;
+  const tags = it.tags.filter(Boolean).map(x => x[0] === '!' ? `<span class="pill bad">${esc(x.slice(1))}</span>` : `<span class="pill">${esc(x)}</span>`).join('');
+  const dot = it.dot ? `<span class="now-dot ${it.dot}"></span>` : `<span class="now-dot" style="background:${it.cor || 'var(--c-outro)'}"></span>`;
+  const prox = fila.slice(1, 3);
+  return `<div class="now-card ${ui.nowAnim}" id="nowCard">
+    <div class="now-top"><span class="now-badge">${icon(it.ic, 14)} ${it.tipo}</span><span class="now-count tn">${pos} de ${tot}</span></div>
+    <div class="now-main">${dot}<div class="grow"><div class="muted sm">${esc(it.sub)}</div><h2>${esc(it.t)}</h2>${it.nota ? `<p class="muted sm now-nota">${esc(it.nota)}</p>` : ''}${tags ? `<div class="now-tags">${tags}</div>` : ''}</div></div>
+    <div class="now-act">${btn(icon('check', 18) + ' Concluir', 'nowDone', it.k, 'pri now-ok-btn')}${fila.length > 1 ? btn('Pular', 'nowSkip', it.k, 'ghost') : ''}${ui.pulados.length ? btn('Voltar', 'nowBack', '', 'ghost sm') : ''}</div>
+    <div class="now-bar"><i style="width:${Math.round((pos - 1) / tot * 100)}%"></i></div>
+    ${prox.length ? `<div class="now-next"><span class="muted sm">Depois:</span>${prox.map(x => `<span class="now-n">${esc(x.t)}</span>`).join('<span class="muted">·</span>')}</div>` : ''}
+  </div>`;
+}
 const syncChip = () => {
   if (mode === 'nuvem' || mode === 'nuvem-off') { const ok = syncOk && online && mode === 'nuvem'; return `<span class="chip-sync"><span class="sync ${ok ? 'ok' : 'off'}"></span>${ok ? 'Sincronizado' : 'Offline'}</span>`; }
   return CLOUD ? `<button class="chip-sync" data-a="irLogin"><span class="sync off"></span>Só neste aparelho</button>` : '';
@@ -685,7 +752,7 @@ function vHoje() {
   const T = R.tarefas.filter(t => !t.done);
   const g1 = T.filter(t => t.data && t.data < d), g2 = T.filter(t => t.data === d), g3 = T.filter(t => t.data && t.data > d && t.data <= addDays(d, 7)).sort((a, b) => a.data < b.data ? -1 : 1), semData = T.filter(t => !t.data).length;
   const feitasHoje = R.tarefas.filter(t => t.done && t.doneAt === d);
-  const tRow = (t, sub) => `<div class="li"><input type="checkbox" class="cb" data-a="togTarefa" data-p="${t.id}" aria-label="${esc(t.t)}"><div class="grow"><div class="t">${esc(t.t)}${t.pri === 'alta' ? ' <span class="pill bad">alta</span>' : ''}</div><div class="muted sm">${esc(t.cat || '')}${sub ? ' · ' + sub : ''}</div></div>${edtBtn('editTarefa', t.id)}</div>`;
+  const tRow = (t, sub) => `<div class="li tk" ${t.cor ? `style="--tc:${t.cor}"` : ''}><input type="checkbox" class="cb" data-a="togTarefa" data-p="${t.id}" aria-label="${esc(t.t)}"><div class="grow"><div class="t">${esc(t.t)}${t.pri === 'alta' ? ' <span class="pill bad">alta</span>' : ''}</div><div class="muted sm">${tMeta(t, sub)}</div></div>${edtBtn('editTarefa', t.id)}</div>`;
   const grp = (h, list, sub, cls = '') => list.length ? `<p class="grp ${cls}">${h} <span>${list.length}</span></p><div class="list">${list.map(t => tRow(t, sub(t))).join('')}</div>` : '';
   const afazeres = (g1.length + g2.length + g3.length ? grp('Atrasados', g1, t => 'desde ' + fmtD(t.data), 'bad') + grp('Hoje', g2, () => '') + grp('Próximos 7 dias', g3, t => fmtD(t.data, { weekday: 'short', day: '2-digit', month: 'short' })) : empty('Nada pendente. Aproveite.')) +
     (feitasHoje.length ? `<p class="muted sm">${icon('task', 14)} ${feitasHoje.length} concluído${feitasHoje.length > 1 ? 's' : ''} hoje</p>` : '') +
@@ -704,17 +771,18 @@ function vHoje() {
   const pedeNotif = !IS_ARTIFACT && notifSupported() && notifPerm() === 'default' && !(c.notif || {}).on && !lsGet('notifDepois')
     ? card('', `<div class="hero-line">${icon('bell', 26)}<div class="grow"><b>Quer ser avisado de tudo?</b><p class="muted sm">Rotina, afazeres, água, contas, hábitos e aniversários.</p></div></div><div class="row">${btn('Ativar avisos', 'notifOn', '', 'pri sm')}${btn('Depois', 'notifDepois', '', 'ghost sm')}</div>`, '', 'soft') : '';
 
-  return `<section class="hero"><div class="hero-top"><div><p class="k">${esc(fmtLong(d))}</p><h1>${sauda}, ${esc(c.nome)}</h1>${syncChip()}</div>${ring(progDia(d))}</div><div class="hero-now">${agora}</div></section>` +
-    `<div class="stats">${stat('drop', `${agua}/${c.metaAgua}`, 'Água · +1', 'agua', '1', `data-d="${d}"`)}${stat('moon', dia.sonoH != null ? num1(dia.sonoH) + 'h' : '–', 'Sono', 'qa', 'sono')}${stat('task', `${hDone}/${hab.length}`, 'Hábitos', 'scrollTo', 'secHab')}${stat('timer', foco.min + ' min', 'Foco', 'scrollTo', 'secFoco')}${stat('fin', money(sai), 'Gastos do mês', 'go', 'fin')}${stat('palavra', streakLeitura() + 'd', 'Leitura', 'go', 'palavra')}</div>` +
-    instal + pedeNotif +
-    (P.length ? card(icon('bell', 18) + ' Precisa de atenção', P.slice(0, 6).map(([m, go]) => `<div class="alert"><div class="grow">${m}</div>${go === 'sono' ? btn('Anotar', 'qa', 'sono', 'sm') : go ? btn('Abrir', 'go', go, 'sm') : ''}</div>`).join('')) : '') +
-    card(icon('rotina', 18) + ' Rotina de hoje', rotina, `<span class="pill ${progDia(d) === 100 ? 'good' : ''}">${fe.filter(id => bl.some(b => b.id === id)).length}/${bl.filter(b => b.cat !== 'sono').length}</span>`) +
-    card(icon('task', 18) + ' Afazeres', afazeres, `<span class="pill ${g1.length ? 'bad' : ''}">${g1.length + g2.length}</span>`) +
-    `<div id="secHab"></div>` + card(icon('hoje', 18) + ' Hábitos de hoje', hab.length ? `<div class="list">${hab.map(h => checkRow(h.id, 'togHab', habDone(h, d), h.t, streak(h) ? `Sequência: ${streak(h)} dia${streak(h) > 1 ? 's' : ''}` : '', '', d)).join('')}</div>` + prog(hab.length ? hDone / hab.length * 100 : 0, 'good') : empty('Nenhum hábito para hoje.'), `<span class="pill ${hDone === hab.length && hab.length ? 'good' : ''}">${hDone}/${hab.length}</span>`) +
-    card(icon('revisao', 18) + ' Atualizações', feed, mode === 'nuvem' ? '<span class="pill acc">celular + computador</span>' : '') +
-    `<div id="secFoco"></div>` + card(icon('timer', 18) + ' Foco', `<div class="hero-line"><div class="timer" id="timerTxt">${ui.timer ? mmss(ui.timer.end - Date.now()) : mmss(fm * 60000)}</div><div class="sp"></div>${ui.timer ? btn(icon('stop', 16) + ' Parar', 'focoStop', '', 'sm') : btn(icon('play', 16) + ` Iniciar ${fm} min`, 'focoStart', '', 'pri sm')}</div><p class="muted sm">${ui.timer ? 'Celular no silencioso, só a tarefa de agora.' : 'Silencie as notificações e deixe o celular longe.'} Hoje: ${foco.n} bloco${foco.n === 1 ? '' : 's'}, ${foco.min} min.</p>`) +
-    card(icon('saude', 18) + ' Como você está', `<div class="fld"><span class="lbl">Humor agora (1 ruim, 5 ótimo)</span>${rate('humor', dia.humor, d)}</div>`) +
-    (prin ? `<div class="card soft"><p class="lbl">Princípio do dia</p><p style="font-weight:600">${esc(prin.t)}</p>${prin.a ? `<p class="muted sm">${esc(prin.a)}</p>` : ''}</div>` : '');
+  const SEC = {
+    stats: () => `<div class="stats">${stat('drop', `${agua}/${c.metaAgua}`, 'Água · +1', 'agua', '1', `data-d="${d}"`)}${stat('moon', dia.sonoH != null ? num1(dia.sonoH) + 'h' : '–', 'Sono', 'qa', 'sono')}${stat('task', `${hDone}/${hab.length}`, 'Hábitos', 'scrollTo', 'secHab')}${stat('timer', foco.min + ' min', 'Foco', 'scrollTo', 'secFoco')}${stat('fin', money(sai), 'Gastos do mês', 'go', 'fin')}${stat('palavra', streakLeitura() + 'd', 'Leitura', 'go', 'palavra')}</div>`,
+    atencao: () => (P.length ? card(icon('bell', 18) + ' Precisa de atenção', P.slice(0, 6).map(([m, go]) => `<div class="alert"><div class="grow">${m}</div>${go === 'sono' ? btn('Anotar', 'qa', 'sono', 'sm') : go ? btn('Abrir', 'go', go, 'sm') : ''}</div>`).join('')) : ''),
+    rotina: () => card(icon('rotina', 18) + ' Rotina de hoje', rotina, `<span class="pill ${progDia(d) === 100 ? 'good' : ''}">${fe.filter(id => bl.some(b => b.id === id)).length}/${bl.filter(b => b.cat !== 'sono').length}</span>`),
+    afazeres: () => card(icon('task', 18) + ' Afazeres', afazeres, `<span class="pill ${g1.length ? 'bad' : ''}">${g1.length + g2.length}</span>`),
+    habitos: () => `<div id="secHab"></div>` + card(icon('hoje', 18) + ' Hábitos de hoje', hab.length ? `<div class="list">${hab.map(h => checkRow(h.id, 'togHab', habDone(h, d), h.t, streak(h) ? `Sequência: ${streak(h)} dia${streak(h) > 1 ? 's' : ''}` : '', '', d)).join('')}</div>` + prog(hab.length ? hDone / hab.length * 100 : 0, 'good') : empty('Nenhum hábito para hoje.'), `<span class="pill ${hDone === hab.length && hab.length ? 'good' : ''}">${hDone}/${hab.length}</span>`),
+    feed: () => card(icon('revisao', 18) + ' Atualizações', feed, mode === 'nuvem' ? '<span class="pill acc">celular + computador</span>' : ''),
+    foco: () => `<div id="secFoco"></div>` + card(icon('timer', 18) + ' Foco', `<div class="hero-line"><div class="timer" id="timerTxt">${ui.timer ? mmss(ui.timer.end - Date.now()) : mmss(fm * 60000)}</div><div class="sp"></div>${ui.timer ? btn(icon('stop', 16) + ' Parar', 'focoStop', '', 'sm') : btn(icon('play', 16) + ` Iniciar ${fm} min`, 'focoStart', '', 'pri sm')}</div><p class="muted sm">${ui.timer ? 'Celular no silencioso, só a tarefa de agora.' : 'Silencie as notificações e deixe o celular longe.'} Hoje: ${foco.n} bloco${foco.n === 1 ? '' : 's'}, ${foco.min} min.</p>`),
+    humor: () => card(icon('saude', 18) + ' Como você está', `<div class="fld"><span class="lbl">Humor agora (1 ruim, 5 ótimo)</span>${rate('humor', dia.humor, d)}</div>`),
+    principio: () => (prin ? `<div class="card soft"><p class="lbl">Princípio do dia</p><p style="font-weight:600">${esc(prin.t)}</p>${prin.a ? `<p class="muted sm">${esc(prin.a)}</p>` : ''}</div>` : '')
+  };
+  return `<section class="hero"><div class="hero-top"><div><p class="k">${icon('leaf', 15)}${esc(fmtLong(d).charAt(0).toUpperCase() + fmtLong(d).slice(1))}</p><h1>${sauda}, ${esc(c.nome)}</h1>${syncChip()}</div>${ring(progDia(d))}</div><div class="hero-now">${vAgora(d)}</div></section>` + instal + pedeNotif + hojeSec().filter(x => x.on && SEC[x.id]).map(x => SEC[x.id]()).join('');
 }
 
 /* ---- Rotina ---- */
@@ -735,10 +803,10 @@ function vRotina() {
       return `<div class="li"><input type="checkbox" class="cb" data-a="togHab" data-p="${h.id}" data-d="${d}" ${habDone(h, d) ? 'checked' : ''} ${h.dias.includes(dow(d)) ? '' : 'disabled'} aria-label="${esc(h.t)}"><div class="grow"><div class="t">${esc(h.t)}</div><div class="row" style="gap:4px">${dots}<span class="muted sm" style="margin-left:6px">${streak(h)} em sequência · recorde ${bestStreak(h)}</span></div><div class="muted sm">${h.dias.length === 7 ? 'Todos os dias' : h.dias.map(i => DOW[i]).join(', ')}</div></div>${edtBtn('editHab', h.id)}</div>`;
     }).join('')}</div>` : empty('Crie seu primeiro hábito.'), add('Hábito', 'novoHab'));
   } else {
-    const fl = ['Todas', 'Escola', 'Empresa', 'Pessoal', 'Estudos'];
+    const fl = ['Todas', ...catsT()];
     const list = S.rotina.tarefas.filter(t => ui.tf === 'Todas' || t.cat === ui.tf).sort((a, b) => (a.done - b.done) || ((a.data || '9') < (b.data || '9') ? -1 : 1));
     body = `<div class="tabs">${fl.map(f => `<button class="chip ${ui.tf === f ? 'on' : ''}" data-a="tf" data-p="${f}">${f}</button>`).join('')}</div>` +
-      card('Tarefas, provas e entregas', list.length ? `<div class="list">${list.map(t => `<div class="li ${t.done ? 'dn' : ''}"><input type="checkbox" class="cb" data-a="togTarefa" data-p="${t.id}" ${t.done ? 'checked' : ''} aria-label="${esc(t.t)}"><div class="grow"><div class="t">${esc(t.t)}</div><div class="muted sm">${esc(t.cat)}${t.data ? ' · ' + fmtD(t.data) : ''}${t.pri === 'alta' ? ' · prioridade alta' : ''}</div></div>${!t.done && t.data && t.data < d ? '<span class="pill bad">atrasada</span>' : ''}${edtBtn('editTarefa', t.id)}</div>`).join('')}</div>` : empty('Nenhuma tarefa aqui.'), add('Tarefa', 'novaTarefa')) +
+      card('Tarefas, provas e entregas', list.length ? `<div class="list">${list.map(t => `<div class="li tk ${t.done ? 'dn' : ''}" ${t.cor ? `style="--tc:${t.cor}"` : ''}><input type="checkbox" class="cb" data-a="togTarefa" data-p="${t.id}" ${t.done ? 'checked' : ''} aria-label="${esc(t.t)}"><div class="grow"><div class="t">${esc(t.t)}${t.pri === 'alta' ? ' <span class="pill bad">alta</span>' : ''}</div><div class="muted sm">${tMeta(t, t.data ? fmtD(t.data) : '')}</div></div>${!t.done && t.data && t.data < d ? '<span class="pill bad">atrasada</span>' : ''}${edtBtn('editTarefa', t.id)}</div>`).join('')}</div>` : empty('Nenhuma tarefa aqui.'), add('Tarefa', 'novaTarefa')) +
       (S.rotina.tarefas.some(t => t.done) ? `<div class="row">${btn('Limpar tarefas concluídas', 'limparTarefas', '', 'ghost sm')}</div>` : '');
   }
   return head('Rotina', 'Sua semana, hábitos e tarefas') + tabs(sub, [['semana', 'Semana'], ['habitos', 'Hábitos'], ['tarefas', 'Tarefas']], 'rsub') + body;
@@ -938,13 +1006,18 @@ function vAjustes() {
   return head('Ajustes', 'Perfil, notificações, app e backup') +
     contaCard +
     card('Perfil e metas', f('nome', 'Nome', c.nome) + `<div class="grid2">${f('metaSono', 'Meta de sono (horas)', c.metaSono, '0.5')}${f('metaAgua', 'Meta de água (copos)', c.metaAgua, '1')}${f('metaTela', 'Meta de tela (minutos)', c.metaTela, '5')}${f('dizimoPct', 'Dízimo (% das entradas)', c.dizimoPct, '0.5')}${f('focoMin', 'Bloco de foco (minutos)', c.focoMin || 25, '5')}</div>`) +
+    card(icon('ajustes', 20) + ' Personalizar', `<div class="fld"><span class="lbl">Cor do app</span><div class="sw big">${Object.keys(CORES).map(k => `<button class="swb ${(c.cor || 'verde') === k ? 'on' : ''}" data-a="cor" data-p="${k}" aria-label="${k}" title="${k[0].toUpperCase() + k.slice(1)}"><span style="background:${CORES[k][0]}"></span></button>`).join('')}</div></div>
+      <div class="fld"><span class="lbl">Tamanho do texto</span><div class="seg">${[['normal', 'Normal'], ['grande', 'Grande']].map(([k, l]) => `<button class="${(c.fonte || 'normal') === k ? 'on' : ''}" data-a="fonte" data-p="${k}">${l}</button>`).join('')}</div></div>
+      <div class="fld"><span class="lbl">Animações</span><div class="seg">${[['on', 'Completas'], ['off', 'Reduzidas']].map(([k, l]) => `<button class="${(c.anim || 'on') === k ? 'on' : ''}" data-a="anim" data-p="${k}">${l}</button>`).join('')}</div></div>
+      <div class="fld"><span class="lbl">O que aparece na tela Hoje (e em que ordem)</span><div class="secs">${hojeSec().map((x, i) => `<div class="sec-i ${x.on ? '' : 'off'}"><label class="chk grow"><input type="checkbox" data-a="secTog" data-p="${x.id}" ${x.on ? 'checked' : ''}> ${esc((SECS.find(y => y[0] === x.id) || [, x.id])[1])}</label><button class="ib" data-a="secUp" data-p="${i}" aria-label="Subir" ${i ? '' : 'disabled'}>${icon('up', 18)}</button><button class="ib" data-a="secDn" data-p="${i}" aria-label="Descer" ${i < c.hojeSec.length - 1 ? '' : 'disabled'}>${icon('down', 18)}</button></div>`).join('')}</div></div>
+      <div class="fld"><label for="catsT">Áreas dos afazeres (separe por vírgula)</label><input id="catsT" type="text" value="${esc(catsT().join(', '))}" data-c="catsT"></div>`) +
     card('Aparência', `<div class="seg">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, l]) => `<button class="${tema === k ? 'on' : ''}" data-a="tema" data-p="${k}">${l}</button>`).join('')}</div>`) +
     card(icon('bell', 20) + ' Notificações', notifBody) +
     (IS_ARTIFACT ? '' : card(icon('phone', 20) + ' App na tela de início', instalado ? '<p class="alert good">O Prumo já está instalado neste aparelho.</p>' : `<p class="muted">Instale para abrir como app, sem barra do navegador, e usar sem internet.</p>${btn('Instalar o Prumo', 'instalar', '', 'pri')}`)) +
     card('Calendário do celular', `<p class="muted">Exporta blocos da rotina (repetindo toda semana), tarefas, contas e aniversários com alarme. Abra o arquivo no celular: o iPhone oferece adicionar ao Calendário; no Android, importe pelo Google Agenda no computador (Configurações, Importar).</p><div class="row">${btn('Exportar com alarmes (.ics)', 'expIcs', '', 'pri')}${btn('CSV (Google Agenda)', 'expCsv', '', 'ghost sm')}</div>`) +
     card('Backup', `<p class="muted">Uma cópia de todos os seus dados em um arquivo. ${mode === 'local' ? 'Seus dados ficam só neste aparelho: baixe um backup toda semana.' : ''}</p><div class="row">${btn('Baixar backup (.json)', 'expJson')}${btn('Importar backup', 'importar', '', 'ghost')}</div>${lsGet('lastBackup') ? `<p class="muted sm">Último backup: ${fmtD(lsGet('lastBackup'), { day: '2-digit', month: 'short', year: 'numeric' })}</p>` : ''}`) +
     card('Rotina', `<p class="muted">Substitui seus blocos e hábitos pelo modelo original. Suas marcações antigas continuam.</p>${btn('Reaplicar modelo da semana', 'reaplicar', '', 'bad')}`) +
-    `<p class="muted sm" style="text-align:center">Prumo · versão 3.0</p>`;
+    `<p class="muted sm" style="text-align:center">Prumo · versão 4.0</p>`;
 }
 /* ============ ações ============ */
 const A = {}, C = {};
@@ -955,12 +1028,15 @@ function softRender() {
 }
 function render() {
   const y = window.scrollY, root = $('#root');
+  if (S.config) applyLook();
   if (!ready) root.innerHTML = vLoading();
   else if (mode === 'auth') root.innerHTML = vAuth();
   else if (!S.config) root.innerHTML = vOnboard();
   else root.innerHTML = vApp();
   window.scrollTo(0, y);
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) el.focus(); ui.focus = null; }
+  const rp = document.querySelector('.ring .rp');
+  if (rp) { const to = rp.dataset.to; requestAnimationFrame(() => requestAnimationFrame(() => { rp.setAttribute('stroke-dasharray', to); rp.style.opacity = parseFloat(to) > 0 ? '' : '0'; })); ui.ringFrom = ui.ringTo; }
   if (ui.pop) { const [a, p] = ui.pop; ui.pop = null; const el = [...document.querySelectorAll(`[data-a="${a}"],[data-c="${a}"]`)].find(x => (x.dataset.p || '') === p); if (el) { el.classList.add('pop'); el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true }); } }
 }
 function setPath(o, path, val) { const ks = path.split('.'); let x = o; ks.slice(0, -1).forEach(k => { x = x[k] || (x[k] = {}); }); x[ks[ks.length - 1]] = val; }
@@ -1042,9 +1118,27 @@ A.qa = p => {
 };
 
 /* hoje e rotina */
+function nowAnim(cls, fn) {
+  const el = $('#nowCard');
+  const go = () => { ui.nowAnim = 'in'; fn(); ui.nowAnim = ''; };
+  if (el && !calmo()) { el.classList.add(cls); setTimeout(go, 240); } else go();
+}
+A.nowDone = k => {
+  const d = today(), it = filaDia(d).find(x => x.k === k); if (!it) return render();
+  nowAnim('out', () => { A[it.a](it.id, { dataset: { d } }); ui.pulados = ui.pulados.filter(x => x !== k); if (!filaDia(d).length) { folhas(); toast('Tudo feito por hoje. Muito bem!'); } });
+};
+A.nowSkip = k => nowAnim('skip', () => { ui.pulados.push(k); render(); });
+A.nowBack = () => nowAnim('skip', () => { ui.pulados = []; render(); });
 A.togBloco = id => { const d = today(); const f = S.rotina.feito[d] || (S.rotina.feito[d] = []); const i = f.indexOf(id); const b = S.rotina.blocos.find(x => x.id === id); if (i < 0) { f.push(id); buzz(); if (b) logF('rotina', 'Bloco concluído: ' + b.t, 'rotina'); } else f.splice(i, 1); touch('rotina'); render(); };
-A.togHab = (id, el) => { const d = (el && el.dataset.d) || today(); const f = S.rotina.hab[d] || (S.rotina.hab[d] = []); const i = f.indexOf(id); if (i < 0) { f.push(id); buzz(); const h = S.rotina.habitos.find(x => x.id === id); if (h) logF('task', 'Hábito feito: ' + h.t, 'rotina'); } else f.splice(i, 1); touch('rotina'); render(); if (d === today() && habsDia(d).every(h => habDone(h, d)) && i < 0) toast('Todos os hábitos de hoje feitos. Excelente.'); };
-A.togTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; t.done = !t.done; t.doneAt = t.done ? today() : ''; if (t.done) { buzz(); logF('task', 'Afazer concluído: ' + t.t, 'rotina'); } touch('rotina'); render(); };
+A.togHab = (id, el) => { const d = (el && el.dataset.d) || today(); const f = S.rotina.hab[d] || (S.rotina.hab[d] = []); const i = f.indexOf(id); if (i < 0) { f.push(id); buzz(); const h = S.rotina.habitos.find(x => x.id === id); if (h) logF('task', 'Hábito feito: ' + h.t, 'rotina'); } else f.splice(i, 1); touch('rotina'); render(); if (d === today() && habsDia(d).every(h => habDone(h, d)) && i < 0) { toast('Todos os hábitos de hoje feitos. Excelente.'); folhas(18); } };
+A.togTarefa = id => {
+  const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; t.done = !t.done; t.doneAt = t.done ? today() : '';
+  if (t.done) {
+    buzz(); logF('task', 'Afazer concluído: ' + t.t, 'rotina');
+    if (t.rep) { const base = t.data && t.data >= today() ? t.data : today(), n = { ...t, id: nid(), done: false, doneAt: '', data: proxData(base, t.rep) }; t.nextId = n.id; S.rotina.tarefas.push(n); toast('Repete de novo em ' + fmtD(n.data, { weekday: 'long', day: 'numeric', month: 'long' })); }
+  } else if (t.nextId) { const n = S.rotina.tarefas.find(x => x.id === t.nextId); if (n && !n.done) S.rotina.tarefas = S.rotina.tarefas.filter(x => x !== n); t.nextId = ''; }
+  touch('rotina'); render();
+};
 A.addTarefaHoje = v => { v = (v || '').trim(); if (!v) return; S.rotina.tarefas.push({ id: nid(), t: v, data: ui.qDia === 'amanha' ? addDays(today(), 1) : today(), cat: 'Pessoal', pri: 'média', done: false, doneAt: '' }); logF('plus', 'Novo afazer: ' + v, 'rotina'); ui.focus = 'qTask'; touch('rotina'); render(); };
 A.addTarefaHojeBtn = () => A.addTarefaHoje(($('#qTask') || {}).value);
 A.limparTarefas = () => { const n = S.rotina.tarefas.filter(t => t.done).length; S.rotina.tarefas = S.rotina.tarefas.filter(t => !t.done); touch('rotina'); render(); toast(`${n} tarefa${n === 1 ? '' : 's'} removida${n === 1 ? '' : 's'}.`); };
@@ -1059,9 +1153,10 @@ A.reaplicar = () => openForm({ title: 'Reaplicar o modelo da semana?', fields: [
 const habFields = [{ k: 't', l: 'Nome do hábito', t: 'text', req: 1 }, { k: 'dias', l: 'Em quais dias', t: 'days', req: 1 }];
 A.novoHab = () => openForm({ title: 'Novo hábito', fields: habFields, vals: { dias: [0, 1, 2, 3, 4, 5, 6] }, onSave: v => { S.rotina.habitos.push({ id: nid(), ...v }); logF('task', 'Novo hábito: ' + v.t, 'rotina'); touch('rotina'); } });
 A.editHab = id => { const h = S.rotina.habitos.find(x => x.id === id); if (!h) return; openForm({ title: 'Editar hábito', fields: habFields, vals: h, onSave: v => { Object.assign(h, v); touch('rotina'); }, onDel: () => { S.rotina.habitos = S.rotina.habitos.filter(x => x.id !== id); touch('rotina'); } }); };
-const tarFields = [{ k: 't', l: 'Tarefa', t: 'text', req: 1 }, { k: 'data', l: 'Data (opcional)', t: 'date' }, { k: 'cat', l: 'Área', t: 'sel', o: ['Escola', 'Empresa', 'Pessoal', 'Estudos'] }, { k: 'pri', l: 'Prioridade', t: 'sel', o: ['alta', 'média', 'baixa'] }];
-A.novaTarefa = () => openForm({ title: 'Nova tarefa', fields: tarFields, vals: { cat: ui.tf === 'Todas' ? 'Pessoal' : ui.tf, pri: 'média', data: today() }, onSave: v => { S.rotina.tarefas.push({ id: nid(), done: false, doneAt: '', ...v }); logF('plus', 'Novo afazer: ' + v.t + (v.data ? ' (' + fmtD(v.data) + ')' : ''), 'rotina'); touch('rotina'); } });
-A.editTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; openForm({ title: 'Editar tarefa', fields: tarFields, vals: t, onSave: v => { Object.assign(t, v); touch('rotina'); }, onDel: () => { S.rotina.tarefas = S.rotina.tarefas.filter(x => x.id !== id); touch('rotina'); } }); };
+const tarFields = () => [{ k: 't', l: 'Tarefa', t: 'text', req: 1 }, { k: 'data', l: 'Data', t: 'date', half: 1 }, { k: 'hora', l: 'Horário (opcional)', t: 'time', half: 1 }, { k: 'cat', l: 'Área', t: 'sel', o: catsT(), half: 1 }, { k: 'pri', l: 'Prioridade', t: 'sel', o: [['alta', 'Alta'], ['média', 'Média'], ['baixa', 'Baixa']], half: 1 }, { k: 'rep', l: 'Repetir', t: 'sel', o: [['', 'Não repete'], ['dia', 'Todo dia'], ['util', 'Dias úteis (seg a sex)'], ['sem', 'Toda semana'], ['mes', 'Todo mês']] }, { k: 'cor', l: 'Cor', t: 'cor' }, { k: 'nota', l: 'Observação', t: 'area', rows: 2 }];
+function proxData(s, r) { if (r === 'mes') return addMonthDate(s, 1); let x = addDays(s, r === 'sem' ? 7 : 1); if (r === 'util') while (dow(x) === 0 || dow(x) === 6) x = addDays(x, 1); return x; }
+A.novaTarefa = () => openForm({ title: 'Nova tarefa', fields: tarFields(), vals: { cat: ui.tf === 'Todas' ? 'Pessoal' : ui.tf, pri: 'média', data: today() }, onSave: v => { S.rotina.tarefas.push({ id: nid(), done: false, doneAt: '', ...v }); logF('plus', 'Novo afazer: ' + v.t + (v.data ? ' (' + fmtD(v.data) + ')' : ''), 'rotina'); touch('rotina'); } });
+A.editTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; openForm({ title: 'Editar tarefa', fields: tarFields(), vals: t, onSave: v => { Object.assign(t, v); touch('rotina'); }, onDel: () => { S.rotina.tarefas = S.rotina.tarefas.filter(x => x.id !== id); touch('rotina'); } }); };
 
 /* foco */
 A.focoStart = () => { const mn = S.config.focoMin || 25; ui.timer = { end: Date.now() + mn * 60000, min: mn }; lsSet('timer', ui.timer); render(); };
@@ -1218,6 +1313,14 @@ A.shareRev = async () => {
 
 /* ajustes, notificações, instalação */
 C.cfg = (v, el) => { const k = el.dataset.k; if (k === 'nome') S.config.nome = v.trim() || S.config.nome; else if (v !== '' && !isNaN(Number(v)) && Number(v) > 0) S.config[k] = Number(v); touch('config'); softRender(); };
+A.cor = p => { S.config.cor = p; touch('config'); render(); };
+A.fonte = p => { S.config.fonte = p; touch('config'); render(); };
+A.anim = p => { S.config.anim = p; touch('config'); render(); };
+A.secTog = id => { const x = S.config.hojeSec.find(y => y.id === id); if (x) x.on = !x.on; touch('config'); render(); };
+const secMove = (i, dlt) => { const L = S.config.hojeSec, j = i + dlt; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch('config'); render(); };
+A.secUp = p => secMove(Number(p), -1);
+A.secDn = p => secMove(Number(p), 1);
+C.catsT = v => { const L = [...new Set(v.split(',').map(x => x.trim()).filter(Boolean))]; if (L.length) { S.config.catsT = L; touch('config'); toast('Áreas salvas.'); } };
 A.tema = p => { lsSet('tema', p); applyTheme(); render(); };
 A.notifOn = async () => {
   if (!notifSupported()) { render(); return; }
