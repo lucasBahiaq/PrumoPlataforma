@@ -61,3 +61,8 @@ select cron.schedule(
        timeout_milliseconds := 25000
      ) $$
 );
+
+-- 5. Permissões (projetos novos do Supabase vêm sem elas)
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.prumo_docs, public.prumo_push to authenticated;
+grant all on public.prumo_docs, public.prumo_push, public.prumo_notif_log, public.prumo_server to service_role;
