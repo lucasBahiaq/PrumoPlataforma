@@ -1,0 +1,10 @@
+{
+  "name": "prumo",
+  "private": true,
+  "version": "3.0.0",
+  "description": "Prumo: rotina, saúde, dinheiro, metas e Palavra no mesmo lugar.",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

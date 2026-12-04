@@ -128,7 +128,7 @@ function tplMetas(d) {
     ['Lançar todos os gastos por 7 dias', 'Dinheiro'], ['Ler a Palavra todos os dias de uma semana', 'Espiritual']
   ].map(([t, area]) => ({ id: nid(), t, area, prazo: p, done: false, doneAt: '' }));
 }
-const NOTIF0 = () => ({ on: false, blocos: true, antes: 5, manha: true, habitos: true, contas: true, pessoas: true });
+const NOTIF0 = () => ({ on: false, blocos: true, antes: 5, manha: true, tarefas: true, habitos: true, agua: true, contas: true, pessoas: true, palavra: true, metas: true });
 function seed(nome) {
   const d = today();
   const wal = () => ({ tx: [], contas: [], prev: [], saldoIni: 0, reserva: 0 });
@@ -142,7 +142,8 @@ function seed(nome) {
     estudos: { v: 1, trilhas: ['Filosofia', 'História e grandes personalidades', 'Finanças e negócios', 'Idiomas', 'Curso técnico'].map(n => ({ id: nid(), nome: n, itens: [] })) },
     palavra: { v: 1, atual: '', lidos: {}, notas: [], oracoes: [], versiculos: [] },
     pessoas: { v: 1, lista: [] },
-    diario: { v: 1, entradas: {}, principios: [], revisoes: {} }
+    diario: { v: 1, entradas: {}, principios: [], revisoes: {} },
+    feed: { v: 1, itens: [] }
   };
 }
 /* completa dados antigos (versão do artifact) com os campos novos */
@@ -150,19 +151,27 @@ function migrate() {
   if (!S.config) return;
   const c = S.config;
   if (!c.notif) c.notif = NOTIF0();
+  else c.notif = Object.assign(NOTIF0(), c.notif);
+  try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz && c.tz !== tz) { c.tz = tz; if (ready) touch('config'); } } catch (e) { }
+  if (!S.feed) S.feed = { v: 1, itens: [] };
   if (!c.focoMin) c.focoMin = 25;
   if (S.rotina && !S.rotina.foco) S.rotina.foco = {};
 }
 
 /* ============ estado e persistência ============ */
-const KEYS = ['config', 'rotina', 'saude', 'fin', 'metas', 'proj', 'estudos', 'palavra', 'pessoas', 'diario'];
+const KEYS = ['config', 'rotina', 'saude', 'fin', 'metas', 'proj', 'estudos', 'palavra', 'pessoas', 'diario', 'feed'];
 let S = {}, db = null, dl = null, base = null, ready = false, mode = 'load', loadSlow = false, syncOk = true, modalN = 0, lastTab = '';
-const ui = { tab: 'hoje', rd: new Date().getDay(), rsub: 'semana', tf: 'Todas', sd: '', w: 'pessoal', fsub: 'resumo', mes: mesOf(today()), pv: 'kanban', openProj: null, itag: '', ma: 'Todas', msub: 'metas', psub: 'leitura', dsub: 'diario', timer: null, focus: null, lq: 'abertos' };
+const ui = { tab: 'hoje', rd: new Date().getDay(), rsub: 'semana', tf: 'Todas', sd: '', w: 'pessoal', fsub: 'resumo', mes: mesOf(today()), pv: 'kanban', openProj: null, itag: '', ma: 'Todas', msub: 'metas', psub: 'leitura', dsub: 'diario', timer: null, focus: null, lq: 'abertos', rotAll: false, qDia: 'hoje', feedMais: false, feedAntes: false, authTab: 'entrar', authMsg: '', authEmail: '' };
 const dirty = {}, writing = {}, pend = {}, tmr = {}, lastJ = {};
 const LS = 'prumo:';
 const lsGet = k => { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { } };
 const IS_ARTIFACT = typeof claude !== 'undefined';
+const CFG = window.PRUMO_CFG || {};
+const CLOUD = !IS_ARTIFACT && !!(CFG.url && CFG.key);
+const DEV = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'celular' : 'computador';
+let sb = null, uid = null, userEmail = '', rtChan = null, pushOk = false, online = navigator.onLine, lastRemote = 0;
+const lastTs = {};
 
 function touch(k) { dirty[k] = true; clearTimeout(tmr[k]); tmr[k] = setTimeout(() => flush(k), 400); }
 async function flush(k) {
@@ -174,11 +183,19 @@ async function flush(k) {
     const j = JSON.stringify(body);
     if (j.length > 240000 && db) toast('Esta área está perto do limite de tamanho. Apague itens antigos.');
     lastJ[k] = j;
-    if (db && base) await db.doc(base + '/' + k).set(body); else lsSet(k, body);
-    syncOk = true;
+    if (db && base) await db.doc(base + '/' + k).set(body);
+    else {
+      lsSet(k, body);
+      if (mode === 'nuvem' && sb) {
+        const ts = new Date().toISOString(); lastTs[k] = ts;
+        const { error } = await sb.from('prumo_docs').upsert({ user_id: uid, k, data: body, updated_at: ts });
+        if (error) throw error;
+      }
+    }
+    if (!syncOk) { syncOk = true; if (!modalN) render(); }
   } catch (e) {
-    if (syncOk) toast('Não consegui salvar agora. Vou tentar de novo.');
-    syncOk = false; dirty[k] = true; setTimeout(() => flush(k), 5000);
+    if (syncOk && navigator.onLine) toast('Não consegui sincronizar agora. Vou tentar de novo.');
+    syncOk = false; dirty[k] = true; setTimeout(() => flush(k), navigator.onLine ? 5000 : 15000);
   }
   writing[k] = false;
   if (pend[k]) { pend[k] = false; flush(k); }
@@ -215,10 +232,17 @@ async function boot() {
   try { id = user ? await user.id() : null; } catch (e) { }
   if (db && id) { base = 'data/users/' + id; mode = 'nuvem'; subscribe(); }
   else {
-    db = null; mode = 'local';
+    db = null;
     KEYS.forEach(k => { const v = lsGet(k); if (v) S[k] = v; });
     migrate();
-    ready = true; render();
+    let session = null, cloudErr = false;
+    if (CLOUD) {
+      try { session = await cloudInit(); } catch (e) { cloudErr = true; }
+    }
+    if (session) await startCloud(session);
+    else if (CLOUD && cloudErr && lsGet('owner') && S.config) { mode = 'nuvem-off'; ready = true; render(); }
+    else if (CLOUD && !lsGet('semConta')) { mode = 'auth'; ready = true; render(); }
+    else { mode = 'local'; ready = true; render(); }
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
   }
   if (q.get('q') === 'gasto' && S.config) setTimeout(() => A.qa('gasto'), 300);
@@ -229,7 +253,112 @@ async function boot() {
     navigator.serviceWorker.register('/sw.js').catch(() => { });
     navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tab) A.go(e.data.tab); });
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { render(); checkNotifs(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { if (mode === 'nuvem') pull(); render(); checkNotifs(); } });
+  window.addEventListener('online', () => { online = true; if (mode === 'nuvem') { KEYS.forEach(k => { if (dirty[k]) flush(k); }); pull(); } if (!modalN) render(); });
+  window.addEventListener('offline', () => { online = false; if (!modalN) render(); });
+  setInterval(() => { if (mode === 'nuvem' && !document.hidden) pull(); }, 60000);
+}
+
+/* ============ nuvem: login, sincronização e push ============ */
+function loadScript(src) { return new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); }); }
+async function cloudInit() {
+  if (!window.supabase) await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js');
+  sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  sb.auth.onAuthStateChange((ev, sess) => {
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(A.novaSenha, 300);
+    if (ev === 'SIGNED_OUT' && mode === 'nuvem') { mode = 'auth'; render(); }
+    if (ev === 'SIGNED_IN' && sess && mode === 'auth') startCloud(sess);
+  });
+  const { data } = await sb.auth.getSession();
+  return data.session;
+}
+async function startCloud(session) {
+  if (mode === 'nuvem' && uid === session.user.id) return;
+  uid = session.user.id; userEmail = session.user.email || '';
+  const owner = lsGet('owner');
+  if (owner && owner !== uid) { KEYS.forEach(k => { delete S[k]; try { localStorage.removeItem(LS + k); } catch (e) { } }); }
+  mode = 'nuvem';
+  if (S.config && owner === uid) ready = true;
+  render();
+  await pull(true, !owner);
+  lsSet('owner', uid); lsSet('semConta', null);
+  if (rtChan) sb.removeChannel(rtChan);
+  rtChan = sb.channel('prumo-' + uid)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'prumo_docs', filter: 'user_id=eq.' + uid }, p => { if (p.new && p.new.k) applyRemote([p.new]); })
+    .subscribe();
+  setupPush();
+}
+/* aplica dados que chegaram da nuvem (de outro aparelho) */
+function applyRemote(rows) {
+  let ch = false;
+  rows.forEach(r => {
+    if (!KEYS.includes(r.k) || dirty[r.k] || writing[r.k]) return;
+    if (lastTs[r.k] && r.updated_at && r.updated_at < lastTs[r.k]) return;
+    const j = JSON.stringify(r.data);
+    if (j === lastJ[r.k]) return;
+    lastJ[r.k] = j; S[r.k] = r.data; lsSet(r.k, r.data); if (r.updated_at) lastTs[r.k] = r.updated_at; ch = true;
+  });
+  if (!ch) return;
+  migrate(); ready = true;
+  if (Date.now() - lastRemote > 8000 && S.config) toast('Atualizado com o outro aparelho.');
+  lastRemote = Date.now();
+  if (!modalN) render(); else pendRender = true;
+}
+let pulling = false, pendRender = false;
+async function pull(first, askMerge) {
+  if (!sb || !uid || pulling) return;
+  pulling = true;
+  try {
+    const { data, error } = await sb.from('prumo_docs').select('k,data,updated_at');
+    if (error) throw error;
+    if (!data.length) {
+      if (first && S.config) { KEYS.forEach(k => { if (S[k]) touch(k); }); toast('Seus dados deste aparelho foram enviados para a sua conta.'); }
+    } else if (first && askMerge && S.config) {
+      pulling = false;
+      return new Promise(res => openForm({
+        title: 'Este aparelho já tem dados', fields: [{ t: 'note', k: 'n', l: 'Sua conta também já tem dados. Qual você quer usar?' }, { k: 'q', l: 'Usar', t: 'sel', o: [['nuvem', 'Os dados da minha conta (recomendado)'], ['local', 'Os dados deste aparelho, substituindo os da conta']] }],
+        vals: { q: 'nuvem' }, ok: 'Continuar', noCancel: true,
+        onSave: v => { if (v.q === 'local') KEYS.forEach(k => { if (S[k]) touch(k); }); else { KEYS.forEach(k => { delete S[k]; delete lastJ[k]; }); applyRemote(data); } res(); }
+      }));
+    } else applyRemote(data);
+    syncOk = true;
+  } catch (e) { syncOk = false; }
+  pulling = false; ready = true;
+  if (!modalN) render();
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function setupPush() {
+  pushOk = false;
+  if (mode !== 'nuvem' || !('PushManager' in window) || !('serviceWorker' in navigator) || notifPerm() !== 'granted' || !S.config || !(S.config.notif || {}).on) return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const r = await fetch('/api/vapid'); if (!r.ok) return false;
+      const { key } = await r.json();
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+    }
+    const { error } = await sb.from('prumo_push').upsert({ endpoint: sub.endpoint, user_id: uid, sub: sub.toJSON(), dev: DEV, updated_at: new Date().toISOString() }, { onConflict: 'endpoint' });
+    if (error) return false;
+    pushOk = true; if (ui.tab === 'ajustes' && !modalN) render();
+    return true;
+  } catch (e) { return false; }
+}
+async function dropPush() {
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { if (sb && uid) await sb.from('prumo_push').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch (e) { }
+  pushOk = false;
+}
+/* registro do que aconteceu, mostrado em "Atualizações" na tela Hoje */
+function logF(i, t, tab) {
+  if (!S.config) return;
+  if (!S.feed) S.feed = { v: 1, itens: [] };
+  const n = new Date(), lim = addDays(today(), -14);
+  S.feed.itens.unshift({ id: nid(), d: today(), at: pad(n.getHours()) + ':' + pad(n.getMinutes()), t, i, tab: tab || '', dev: DEV });
+  S.feed.itens = S.feed.itens.filter(x => x.d >= lim).slice(0, 200);
+  touch('feed');
 }
 function upd(k, fn) { fn(S[k]); touch(k); render(); }
 
@@ -400,7 +529,7 @@ const isStandalone = () => matchMedia('(display-mode: standalone)').matches || n
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const notifSupported = () => 'Notification' in window;
 const notifPerm = () => notifSupported() ? Notification.permission : 'unsupported';
-const canNotify = () => !IS_ARTIFACT && notifPerm() === 'granted' && S.config && S.config.notif && S.config.notif.on;
+const canNotify = () => !IS_ARTIFACT && !pushOk && notifPerm() === 'granted' && S.config && S.config.notif && S.config.notif.on;
 
 async function notify(key, title, body, tab = 'hoje', force) {
   const sent = lsGet('nsent') || {};
@@ -469,7 +598,19 @@ function vLoading() {
   return `<div class="onb"><div class="card" role="status"><div class="row">${LOGO(36)}<h2>Carregando seu Prumo</h2></div>${mode === 'erro' ? '<p class="alert bad">Não consegui abrir seus dados. Feche e abra a página de novo.</p>' : loadSlow ? '<p class="alert">A conexão está lenta. Continuo tentando; seus dados aparecem assim que chegarem.</p>' : '<p class="muted">Abrindo seus dados.</p>'}</div></div>`;
 }
 function vOnboard() {
-  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Rotina, saúde, dinheiro, metas e Palavra no mesmo lugar. Vou montar sua semana com escola integral, estudos, treino, empresa e hora de dormir. Depois você ajusta o que quiser.</p><div class="fld"><label for="onbName">Como você quer ser chamado?</label><input id="onbName" type="text" value="Lucas"></div><button class="btn pri big" data-a="onb">Montar meu Prumo</button>${mode === 'local' ? `<button class="btn ghost big" data-a="importar">Já tenho um backup (.json)</button><p class="muted sm">Seus dados ficam guardados neste aparelho. Se você já usava o Prumo no Claude, baixe o backup lá em Ajustes e importe aqui.</p>` : '<p class="muted sm">Seus dados ficam na sua conta e aparecem no celular e no computador.</p>'}</div></div>`;
+  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Rotina, saúde, dinheiro, metas e Palavra no mesmo lugar. Vou montar sua semana com escola integral, estudos, treino, empresa e hora de dormir. Depois você ajusta o que quiser.</p><div class="fld"><label for="onbName">Como você quer ser chamado?</label><input id="onbName" type="text" value="Lucas"></div><button class="btn pri big" data-a="onb">Montar meu Prumo</button><button class="btn ghost big" data-a="importar">Já tenho um backup (.json)</button><p class="muted sm">${mode === 'nuvem' ? 'Seus dados ficam na sua conta e aparecem no celular e no computador.' : 'Seus dados ficam guardados neste aparelho.'} Se você já usava o Prumo no Claude, baixe o backup lá em Ajustes e importe aqui.</p></div></div>`;
+}
+function vAuth() {
+  const cad = ui.authTab === 'criar';
+  return `<div class="onb"><div class="card"><img class="logo-big" src="/icons/logo.svg" alt="Logo do Prumo"><h1>Prumo</h1><p class="lead">Entre para ver sua rotina no celular e no computador, sempre igual, e receber avisos mesmo com o app fechado.</p>
+  <div class="seg"><button class="${cad ? '' : 'on'}" data-a="authTab" data-p="entrar">Entrar</button><button class="${cad ? 'on' : ''}" data-a="authTab" data-p="criar">Criar conta</button></div>
+  <form id="authForm" class="col" novalidate><div class="fld"><label for="aEmail">E-mail</label><input id="aEmail" type="email" autocomplete="email" inputmode="email" required value="${esc(ui.authEmail || '')}"></div>
+  <div class="fld"><label for="aSenha">Senha${cad ? ' (mínimo 6 caracteres)' : ''}</label><input id="aSenha" type="password" autocomplete="${cad ? 'new-password' : 'current-password'}" required></div>
+  <p class="err" id="aErr" ${ui.authMsg ? '' : 'hidden'}>${esc(ui.authMsg || '')}</p>
+  <button type="submit" class="btn pri big">${cad ? 'Criar minha conta' : 'Entrar'}</button></form>
+  ${cad ? '' : '<button class="btn ghost sm" data-a="esqueci">Esqueci a senha</button>'}
+  <hr style="border:0;border-top:1px solid var(--line);width:100%;margin:2px 0">
+  <button class="btn ghost big" data-a="semConta">Usar sem conta, só neste aparelho</button></div></div>`;
 }
 function vApp() {
   const t = ui.tab, inMais = t === 'mais' || MAIS.includes(t);
@@ -489,61 +630,91 @@ function vMais() {
 }
 
 /* ---- Hoje ---- */
+const syncChip = () => {
+  if (mode === 'nuvem' || mode === 'nuvem-off') { const ok = syncOk && online && mode === 'nuvem'; return `<span class="chip-sync"><span class="sync ${ok ? 'ok' : 'off'}"></span>${ok ? 'Sincronizado' : 'Offline'}</span>`; }
+  return CLOUD ? `<button class="chip-sync" data-a="irLogin"><span class="sync off"></span>Só neste aparelho</button>` : '';
+};
+const stat = (ic, n, l, a, p = '', extra = '') => `<button class="stat" data-a="${a}" data-p="${esc(p)}" ${extra}>${icon(ic, 18)}<b class="tn">${n}</b><span>${l}</span></button>`;
 function vHoje() {
   const d = today(), c = S.config, R = S.rotina, nm = nowMin(), hr = new Date().getHours();
   const sauda = hr < 5 ? 'Boa noite' : hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   const bl = blocosDia(d), fe = R.feito[d] || [];
   const atual = bl.find(b => toMin(b.ini) <= nm && nm < fimDe(b));
   const prox = bl.find(b => toMin(b.ini) > nm);
-  const atras = bl.filter(b => b.cat !== 'sono' && fimDe(b) <= nm && !fe.includes(b.id));
   const dia = getDia(d);
-  const P = [];
   const novo = d <= c.criado;
-  if (atras.length && !novo) P.push([`<b>${atras.length} bloco${atras.length > 1 ? 's' : ''} de hoje</b> já passou${atras.length > 1 ? 'ram' : ''} sem marcação. Marque o que você fez e reorganize o resto.`, 'rotina']);
-  if (dia.sonoH == null && nm >= 6 * 60) P.push(['<b>Sono sem registro.</b> Anote quantas horas você dormiu na última noite.', '']);
+  /* o que precisa de atenção */
+  const P = [];
+  const atras = bl.filter(b => b.cat !== 'sono' && fimDe(b) <= nm && !fe.includes(b.id));
+  if (atras.length && !novo) P.push([`<b>${atras.length} bloco${atras.length > 1 ? 's' : ''}</b> de hoje já passou${atras.length > 1 ? 'ram' : ''} sem marcação.`, '']);
+  if (dia.sonoH == null && nm >= 6 * 60) P.push(['<b>Sono sem registro.</b> Quantas horas você dormiu?', 'sono']);
   const ontem = addDays(d, -1), faltou = habsDia(ontem).filter(h => !habDone(h, ontem));
-  if (faltou.length && !novo) P.push([`<b>Ontem ficaram sem marcar:</b> ${faltou.map(h => esc(h.t)).join(', ')}. Hoje é dia de retomar.`, 'rotina']);
-  const hPend = habsDia(d).filter(h => !habDone(h, d));
-  if (nm >= 20 * 60 && hPend.length) P.push([`<b>${hPend.length} hábito${hPend.length > 1 ? 's' : ''} pendente${hPend.length > 1 ? 's' : ''}</b> hoje. Ainda dá tempo antes de dormir.`, '']);
-  const tAtr = R.tarefas.filter(t => !t.done && t.data && t.data < d);
-  if (tAtr.length) P.push([`<b>${tAtr.length} tarefa${tAtr.length > 1 ? 's' : ''} atrasada${tAtr.length > 1 ? 's' : ''}.</b> Conclua ou mude a data.`, 'rotina']);
+  if (faltou.length && !novo) P.push([`<b>Ontem ficaram sem marcar:</b> ${faltou.map(h => esc(h.t)).join(', ')}.`, 'rotina']);
   ['pessoal', 'empresa'].forEach(w => S.fin[w].contas.forEach(ct => {
     const m = mesOf(d), due = dueOf(ct, m);
-    if (!(ct.pagos || {})[m] && due >= d && diffDays(d, due) <= 3) P.push([`<b>${esc(ct.t)}</b> (${w}) vence ${due === d ? 'hoje' : 'em ' + fmtD(due)}: ${money(ct.v)}.`, 'fin']);
-    if (!(ct.pagos || {})[m] && due < d) P.push([`<b>${esc(ct.t)}</b> (${w}) venceu em ${fmtD(due)} e não está paga.`, 'fin']);
+    if (!(ct.pagos || {})[m] && due >= d && diffDays(d, due) <= 3) P.push([`<b>${esc(ct.t)}</b> vence ${due === d ? 'hoje' : 'em ' + fmtD(due)}: ${money(ct.v)}.`, 'fin']);
+    if (!(ct.pagos || {})[m] && due < d) P.push([`<b>${esc(ct.t)}</b> venceu em ${fmtD(due)} e não está paga.`, 'fin']);
   }));
   const pa = S.pessoas.lista.filter(p => p.ultimo && pessoaAtraso(p) > 0);
   if (pa.length) P.push([`<b>Fale com ${pa.slice(0, 2).map(p => esc(p.nome)).join(' e ')}${pa.length > 2 ? ' e mais ' + (pa.length - 2) : ''}.</b> Faz tempo.`, 'pessoas']);
-  const nv = S.pessoas.lista.filter(p => { const a = proxAniv(p); return a && a.em <= 1; });
-  nv.forEach(p => P.push([`<b>Aniversário de ${esc(p.nome)}</b> ${proxAniv(p).em === 0 ? 'é hoje' : 'é amanhã'}.`, 'pessoas']));
+  S.pessoas.lista.forEach(p => { const a = proxAniv(p); if (a && a.em <= 1) P.push([`<b>Aniversário de ${esc(p.nome)}</b> ${a.em === 0 ? 'é hoje' : 'é amanhã'}.`, 'pessoas']); });
   const vd = versDue(); if (vd.length) P.push([`<b>${vd.length} versículo${vd.length > 1 ? 's' : ''}</b> para revisar hoje.`, 'palavra']);
+  S.metas.metas.filter(m => !m.done && m.prazo && m.prazo <= addDays(d, 2)).forEach(m => P.push([`<b>Meta</b> ${m.prazo < d ? 'vencida' : 'vence ' + (m.prazo === d ? 'hoje' : fmtD(m.prazo))}: ${esc(m.t)}.`, 'metas']));
   if (dow(d) === 0 && !S.diario.revisoes[weekStart(d)]) P.push(['<b>Hoje é dia de revisão semanal.</b>', 'revisao']);
-  const pr = S.diario.principios, prin = pr.length ? pr[hashStr(d) % pr.length] : null;
+
   const hab = habsDia(d), hDone = hab.filter(h => habDone(h, d)).length;
-  const tar = R.tarefas.filter(t => !t.done && t.data && t.data <= d);
   const foco = (R.foco || {})[d] || { n: 0, min: 0 };
-  const mesP = S.fin.pessoal.tx.filter(x => mesOf(x.data) === mesOf(d));
-  const ent = sum(mesP.filter(x => x.tipo === 'e'), x => x.v), sai = sum(mesP.filter(x => x.tipo === 's'), x => x.v);
-  const L = LIVROS.find(l => l[0] === S.palavra.atual);
+  const sai = sum(S.fin.pessoal.tx.filter(x => x.tipo === 's' && mesOf(x.data) === mesOf(d)), x => x.v);
   const agua = dia.agua || 0, fm = c.focoMin || 25;
+  const pr = S.diario.principios, prin = pr.length ? pr[hashStr(d) % pr.length] : null;
 
   const agora = atual
-    ? `<div class="hero-line"><span class="dot c-${atual.cat}"></span><div class="grow"><div class="muted sm">Agora até ${atual.fim || '…'}</div><h2 style="font-size:1.2rem">${esc(atual.t)}</h2></div>${atual.cat !== 'sono' ? btn(fe.includes(atual.id) ? 'Feito' : 'Concluir', 'togBloco', atual.id, fe.includes(atual.id) ? 'ghost sm' : 'sm') : ''}</div>${prox ? `<p class="muted sm">Depois, às ${prox.ini}: ${esc(prox.t)}</p>` : ''}`
-    : prox ? `<div class="hero-line"><span class="dot c-${prox.cat}"></span><div class="grow"><div class="muted sm">Próximo, às ${prox.ini}</div><h2 style="font-size:1.2rem">${esc(prox.t)}</h2></div></div>`
+    ? `<div class="hero-line"><span class="dot c-${atual.cat}"></span><div class="grow"><div class="muted sm">Agora · até ${atual.fim || '…'}</div><h2 style="font-size:1.2rem">${esc(atual.t)}</h2></div>${atual.cat !== 'sono' ? btn(fe.includes(atual.id) ? 'Feito' : 'Concluir', 'togBloco', atual.id, fe.includes(atual.id) ? 'ghost sm' : 'sm') : ''}</div>${prox ? `<p class="muted sm">Depois, às ${prox.ini}: ${esc(prox.t)}</p>` : ''}`
+    : prox ? `<div class="hero-line"><span class="dot c-${prox.cat}"></span><div class="grow"><div class="muted sm">Próximo · às ${prox.ini} (em ${toMin(prox.ini) - nm < 60 ? (toMin(prox.ini) - nm) + ' min' : Math.floor((toMin(prox.ini) - nm) / 60) + 'h' + pad((toMin(prox.ini) - nm) % 60)})</div><h2 style="font-size:1.2rem">${esc(prox.t)}</h2></div></div>`
       : bl.length ? `<p>Sem mais blocos hoje. Descanse e prepare o amanhã.</p>` : `<div class="row"><p class="grow">Nenhum bloco para hoje.</p>${btn('Montar a rotina', 'go', 'rotina', 'sm')}</div>`;
 
-  const instal = !IS_ARTIFACT && !isStandalone() && !lsGet('instalOk')
-    ? card('', `<div class="hero-line">${icon('phone', 28)}<div class="grow"><b>Coloque o Prumo na tela de início</b><p class="muted sm">Abre como app, funciona sem internet e pode te avisar dos horários.</p></div></div><div class="row">${btn('Instalar', 'instalar', '', 'pri sm')}${btn('Agora não', 'instalOk', '', 'ghost sm')}</div>`, '', 'soft') : '';
+  /* rotina do dia em linha do tempo */
+  const passadosFeitos = bl.filter(b => fimDe(b) <= nm && (fe.includes(b.id) || b.cat === 'sono'));
+  const visiveis = ui.rotAll ? bl : bl.filter(b => !passadosFeitos.includes(b));
+  const rotina = bl.length ? `${passadosFeitos.length && !ui.rotAll ? `<button class="btn ghost sm" data-a="rotAll">Mostrar ${passadosFeitos.length} bloco${passadosFeitos.length > 1 ? 's' : ''} já feito${passadosFeitos.length > 1 ? 's' : ''}</button>` : ''}<div class="tline">${visiveis.map(b => {
+    const st = b === atual ? 'now' : fimDe(b) <= nm ? 'past' : 'fut', done = fe.includes(b.id);
+    return `<div class="tl-i ${st} ${done ? 'done' : ''}"><span class="tl-h tn">${b.ini}</span><span class="tl-d c-${b.cat}"></span><div class="grow"><div class="t">${esc(b.t)}</div><div class="muted sm">${b.fim ? b.ini + '–' + b.fim + ' · ' : ''}${CATS[b.cat] || ''}${st === 'now' ? ' · <b class="acc">agora</b>' : ''}</div></div>${b.cat !== 'sono' ? `<input type="checkbox" class="cb" data-a="togBloco" data-p="${b.id}" ${done ? 'checked' : ''} aria-label="Concluir ${esc(b.t)}">` : ''}</div>`;
+  }).join('')}</div>${ui.rotAll && passadosFeitos.length ? btn('Esconder os já feitos', 'rotAll', '', 'ghost sm') : ''}` : empty('Nenhum bloco para hoje.');
 
-  return `<section class="hero"><div class="hero-top"><div><p class="k">${esc(fmtLong(d))}</p><h1>${sauda}, ${esc(c.nome)}</h1></div>${ring(progDia(d))}</div><div class="hero-now">${agora}</div></section>` + instal +
-    (prin ? `<div class="card soft"><p class="lbl">Princípio do dia</p><p style="font-weight:600">${esc(prin.t)}</p>${prin.a ? `<p class="muted sm">${esc(prin.a)}</p>` : ''}</div>` : '') +
-    card('Pendências', P.length ? P.slice(0, 6).map(([m, go]) => `<div class="alert"><div class="grow">${m}</div>${go ? btn('Abrir', 'go', go, 'sm') : ''}</div>`).join('') : '<p class="alert good">Tudo em dia por enquanto. Mantenha o ritmo.</p>') +
-    card('Hábitos de hoje', hab.length ? `<div class="list">${hab.map(h => checkRow(h.id, 'togHab', habDone(h, d), h.t, streak(h) ? `Sequência: ${streak(h)} dia${streak(h) > 1 ? 's' : ''}` : '', '', d)).join('')}</div>` + prog(hab.length ? hDone / hab.length * 100 : 0, 'good') : empty('Nenhum hábito para hoje.'), `<span class="pill ${hDone === hab.length && hab.length ? 'good' : ''}">${hDone}/${hab.length}</span>`) +
-    card('Tarefas', (tar.length ? `<div class="list">${tar.map(t => checkRow(t.id, 'togTarefa', false, t.t, `${esc(t.cat || '')} · ${t.data < d ? 'atrasada desde ' : 'para '}${fmtD(t.data)}`)).join('')}</div>` : empty('Nada vencendo hoje.')) + `<div class="row"><input id="qTask" type="text" class="grow" style="flex:1" placeholder="Nova tarefa para hoje" data-enter="addTarefaHoje" aria-label="Nova tarefa para hoje">${btn('Adicionar', 'addTarefaHojeBtn', '', 'sm')}</div>`) +
-    card('Check-in de hoje', `<div class="col"><div class="fld"><label for="hSono">Horas dormidas na última noite (meta ${c.metaSono}h)</label><input id="hSono" type="number" step="0.5" inputmode="decimal" value="${dia.sonoH ?? ''}" data-c="sd" data-k="sonoH" data-n="1" data-d="${d}"></div><div class="fld"><span class="lbl">Humor agora (1 ruim, 5 ótimo)</span>${rate('humor', dia.humor, d)}</div><div class="fld"><span class="lbl">Água (meta ${c.metaAgua} copos)</span><div class="cnt">${btn('−', 'agua', '-1', 'sm', `data-d="${d}" aria-label="Menos um copo"`)}<span class="v">${agua}</span>${btn('+', 'agua', '1', 'sm', `data-d="${d}" aria-label="Mais um copo"`)}<span class="muted sm">${agua >= c.metaAgua ? 'Meta batida' : `Faltam ${c.metaAgua - agua}`}</span></div>${prog(agua / c.metaAgua * 100, agua >= c.metaAgua ? 'good' : '')}</div></div>`) +
-    card('Foco', `<div class="hero-line"><div class="timer" id="timerTxt">${ui.timer ? mmss(ui.timer.end - Date.now()) : mmss(fm * 60000)}</div><div class="sp"></div>${ui.timer ? btn(icon('stop', 16) + ' Parar', 'focoStop', '', 'sm') : btn(icon('play', 16) + ` Iniciar ${fm} min`, 'focoStart', '', 'pri sm')}</div><p class="muted sm">${ui.timer ? 'Celular no silencioso, só a tarefa de agora.' : 'Antes de começar: silencie as notificações e deixe o celular longe.'} Hoje: ${foco.n} bloco${foco.n === 1 ? '' : 's'}, ${foco.min} min.</p>`) +
-    card('Dinheiro (pessoal)', `<div class="kpis"><div class="kpi"><div class="n pos">${money(ent)}</div><div class="l">Entrou no mês</div></div><div class="kpi"><div class="n neg">${money(sai)}</div><div class="l">Saiu no mês</div></div><div class="kpi"><div class="n">${money(ent - sai)}</div><div class="l">Saldo do mês</div></div></div>`, btn('Ver', 'go', 'fin', 'sm')) +
-    card('Palavra', L ? `<p><b>${esc(L[0])}</b>: ${capsDe(L[0])} de ${L[1]} capítulos lidos. Sequência de leitura: ${streakLeitura()} dia${streakLeitura() === 1 ? '' : 's'}.</p>` + prog(capsDe(L[0]) / L[1] * 100, 'good') : '<p class="muted">Escolha o livro que você está lendo.</p>', btn('Abrir', 'go', 'palavra', 'sm'));
+  /* afazeres */
+  const T = R.tarefas.filter(t => !t.done);
+  const g1 = T.filter(t => t.data && t.data < d), g2 = T.filter(t => t.data === d), g3 = T.filter(t => t.data && t.data > d && t.data <= addDays(d, 7)).sort((a, b) => a.data < b.data ? -1 : 1), semData = T.filter(t => !t.data).length;
+  const feitasHoje = R.tarefas.filter(t => t.done && t.doneAt === d);
+  const tRow = (t, sub) => `<div class="li"><input type="checkbox" class="cb" data-a="togTarefa" data-p="${t.id}" aria-label="${esc(t.t)}"><div class="grow"><div class="t">${esc(t.t)}${t.pri === 'alta' ? ' <span class="pill bad">alta</span>' : ''}</div><div class="muted sm">${esc(t.cat || '')}${sub ? ' · ' + sub : ''}</div></div>${edtBtn('editTarefa', t.id)}</div>`;
+  const grp = (h, list, sub, cls = '') => list.length ? `<p class="grp ${cls}">${h} <span>${list.length}</span></p><div class="list">${list.map(t => tRow(t, sub(t))).join('')}</div>` : '';
+  const afazeres = (g1.length + g2.length + g3.length ? grp('Atrasados', g1, t => 'desde ' + fmtD(t.data), 'bad') + grp('Hoje', g2, () => '') + grp('Próximos 7 dias', g3, t => fmtD(t.data, { weekday: 'short', day: '2-digit', month: 'short' })) : empty('Nada pendente. Aproveite.')) +
+    (feitasHoje.length ? `<p class="muted sm">${icon('task', 14)} ${feitasHoje.length} concluído${feitasHoje.length > 1 ? 's' : ''} hoje</p>` : '') +
+    `<div class="qadd"><input id="qTask" type="text" placeholder="Novo afazer…" data-enter="addTarefaHoje" aria-label="Novo afazer"><div class="seg sm"><button class="${ui.qDia !== 'amanha' ? 'on' : ''}" data-a="qDia" data-p="hoje">Hoje</button><button class="${ui.qDia === 'amanha' ? 'on' : ''}" data-a="qDia" data-p="amanha">Amanhã</button></div>${btn(icon('plus', 18), 'addTarefaHojeBtn', '', 'pri sm', 'aria-label="Adicionar afazer"')}</div>` +
+    (semData ? `<button class="btn ghost sm" data-a="verTarefas">Mais ${semData} sem data</button>` : '');
+
+  /* atualizações */
+  const itens = (S.feed && S.feed.itens) || [];
+  const hojeF = itens.filter(x => x.d === d), antes = itens.filter(x => x.d < d && x.d >= addDays(d, -6));
+  const fRow = x => `<button class="fd" ${x.tab ? `data-a="go" data-p="${x.tab}"` : ''}><span class="fd-i">${icon(ICONS[x.i] ? x.i : 'hoje', 16)}</span><span class="grow">${esc(x.t)}</span><span class="fd-m tn">${x.at}${mode === 'nuvem' ? ' · ' + (x.dev === 'celular' ? 'cel' : 'pc') : ''}</span></button>`;
+  const feed = (hojeF.length ? `<div class="feed">${hojeF.slice(0, ui.feedMais ? 60 : 8).map(fRow).join('')}</div>${hojeF.length > 8 && !ui.feedMais ? btn(`Ver todas (${hojeF.length})`, 'feedMais', '', 'ghost sm') : ''}` : empty('Ainda nada hoje. O que você fizer aqui, no celular ou no computador, aparece nesta lista.')) +
+    (antes.length ? (ui.feedAntes ? [...new Set(antes.map(x => x.d))].map(dd => `<p class="grp">${esc(fmtD(dd, { weekday: 'long', day: '2-digit', month: 'short' }))}</p><div class="feed">${antes.filter(x => x.d === dd).map(fRow).join('')}</div>`).join('') + btn('Esconder dias anteriores', 'feedAntes', '', 'ghost sm') : btn('Ver dias anteriores', 'feedAntes', '', 'ghost sm')) : '');
+
+  const instal = !IS_ARTIFACT && !isStandalone() && !lsGet('instalOk')
+    ? card('', `<div class="hero-line">${icon('phone', 28)}<div class="grow"><b>Coloque o Prumo na tela de início</b><p class="muted sm">Abre como app, funciona sem internet e te avisa dos horários.</p></div></div><div class="row">${btn('Instalar', 'instalar', '', 'pri sm')}${btn('Agora não', 'instalOk', '', 'ghost sm')}</div>`, '', 'soft') : '';
+  const pedeNotif = !IS_ARTIFACT && notifSupported() && notifPerm() === 'default' && !(c.notif || {}).on && !lsGet('notifDepois')
+    ? card('', `<div class="hero-line">${icon('bell', 26)}<div class="grow"><b>Quer ser avisado de tudo?</b><p class="muted sm">Rotina, afazeres, água, contas, hábitos e aniversários.</p></div></div><div class="row">${btn('Ativar avisos', 'notifOn', '', 'pri sm')}${btn('Depois', 'notifDepois', '', 'ghost sm')}</div>`, '', 'soft') : '';
+
+  return `<section class="hero"><div class="hero-top"><div><p class="k">${esc(fmtLong(d))}</p><h1>${sauda}, ${esc(c.nome)}</h1>${syncChip()}</div>${ring(progDia(d))}</div><div class="hero-now">${agora}</div></section>` +
+    `<div class="stats">${stat('drop', `${agua}/${c.metaAgua}`, 'Água · +1', 'agua', '1', `data-d="${d}"`)}${stat('moon', dia.sonoH != null ? num1(dia.sonoH) + 'h' : '–', 'Sono', 'qa', 'sono')}${stat('task', `${hDone}/${hab.length}`, 'Hábitos', 'scrollTo', 'secHab')}${stat('timer', foco.min + ' min', 'Foco', 'scrollTo', 'secFoco')}${stat('fin', money(sai), 'Gastos do mês', 'go', 'fin')}${stat('palavra', streakLeitura() + 'd', 'Leitura', 'go', 'palavra')}</div>` +
+    instal + pedeNotif +
+    (P.length ? card(icon('bell', 18) + ' Precisa de atenção', P.slice(0, 6).map(([m, go]) => `<div class="alert"><div class="grow">${m}</div>${go === 'sono' ? btn('Anotar', 'qa', 'sono', 'sm') : go ? btn('Abrir', 'go', go, 'sm') : ''}</div>`).join('')) : '') +
+    card(icon('rotina', 18) + ' Rotina de hoje', rotina, `<span class="pill ${progDia(d) === 100 ? 'good' : ''}">${fe.filter(id => bl.some(b => b.id === id)).length}/${bl.filter(b => b.cat !== 'sono').length}</span>`) +
+    card(icon('task', 18) + ' Afazeres', afazeres, `<span class="pill ${g1.length ? 'bad' : ''}">${g1.length + g2.length}</span>`) +
+    `<div id="secHab"></div>` + card(icon('hoje', 18) + ' Hábitos de hoje', hab.length ? `<div class="list">${hab.map(h => checkRow(h.id, 'togHab', habDone(h, d), h.t, streak(h) ? `Sequência: ${streak(h)} dia${streak(h) > 1 ? 's' : ''}` : '', '', d)).join('')}</div>` + prog(hab.length ? hDone / hab.length * 100 : 0, 'good') : empty('Nenhum hábito para hoje.'), `<span class="pill ${hDone === hab.length && hab.length ? 'good' : ''}">${hDone}/${hab.length}</span>`) +
+    card(icon('revisao', 18) + ' Atualizações', feed, mode === 'nuvem' ? '<span class="pill acc">celular + computador</span>' : '') +
+    `<div id="secFoco"></div>` + card(icon('timer', 18) + ' Foco', `<div class="hero-line"><div class="timer" id="timerTxt">${ui.timer ? mmss(ui.timer.end - Date.now()) : mmss(fm * 60000)}</div><div class="sp"></div>${ui.timer ? btn(icon('stop', 16) + ' Parar', 'focoStop', '', 'sm') : btn(icon('play', 16) + ` Iniciar ${fm} min`, 'focoStart', '', 'pri sm')}</div><p class="muted sm">${ui.timer ? 'Celular no silencioso, só a tarefa de agora.' : 'Silencie as notificações e deixe o celular longe.'} Hoje: ${foco.n} bloco${foco.n === 1 ? '' : 's'}, ${foco.min} min.</p>`) +
+    card(icon('saude', 18) + ' Como você está', `<div class="fld"><span class="lbl">Humor agora (1 ruim, 5 ótimo)</span>${rate('humor', dia.humor, d)}</div>`) +
+    (prin ? `<div class="card soft"><p class="lbl">Princípio do dia</p><p style="font-weight:600">${esc(prin.t)}</p>${prin.a ? `<p class="muted sm">${esc(prin.a)}</p>` : ''}</div>` : '');
 }
 
 /* ---- Rotina ---- */
@@ -759,9 +930,13 @@ function vAjustes() {
     : '<p class="muted">Este navegador não suporta notificações. Use o Chrome no Android ou o Safari no iPhone com o app instalado.</p>';
   else if (perm === 'denied') notifBody = '<p class="alert bad">As notificações foram bloqueadas. Libere nas configurações do navegador ou do celular (Notificações do site/app Prumo) e volte aqui.</p>';
   else if (perm !== 'granted' || !n.on) notifBody = `<p class="muted">Avisos no horário de cada bloco, resumo da manhã, hábitos pendentes à noite, contas vencendo e aniversários.</p>${btn(icon('bell', 18) + ' Ativar notificações', 'notifOn', '', 'pri')}`;
-  else notifBody = `<div class="col">${nt('blocos', 'Início de cada bloco da rotina')}<div class="fld" style="margin-left:30px"><label for="nAntes">Avisar quantos minutos antes</label><select id="nAntes" data-c="notifAntes">${[0, 5, 10, 15].map(x => `<option value="${x}" ${Number(n.antes) === x ? 'selected' : ''}>${x === 0 ? 'Na hora' : x + ' min antes'}</option>`).join('')}</select></div>${nt('manha', 'Resumo da manhã')}${nt('habitos', 'Hábitos pendentes às 20h30')}${nt('contas', 'Contas vencendo')}${nt('pessoas', 'Aniversários')}</div><div class="row">${btn('Testar', 'notifTest', '', 'sm')}${btn('Desativar', 'notifOff', '', 'ghost sm')}</div><p class="muted sm">O celular só dispara estes avisos enquanto o Prumo está aberto ou em segundo plano. Para lembretes garantidos mesmo com o app fechado, exporte a rotina para o calendário abaixo: o próprio calendário do celular avisa.</p>`;
+  else notifBody = `${mode === 'nuvem' ? (pushOk ? '<p class="alert good">Avisos chegam neste aparelho mesmo com o Prumo fechado.</p>' : `<div class="alert info"><div class="grow">Este aparelho ainda não recebe avisos com o app fechado.</div>${btn('Ativar aqui', 'pushAqui', '', 'sm')}</div>`) : ''}<div class="col">${nt('blocos', 'Início de cada bloco da rotina')}<div class="fld" style="margin-left:30px"><label for="nAntes">Avisar quantos minutos antes</label><select id="nAntes" data-c="notifAntes">${[0, 5, 10, 15].map(x => `<option value="${x}" ${Number(n.antes) === x ? 'selected' : ''}>${x === 0 ? 'Na hora' : x + ' min antes'}</option>`).join('')}</select></div>${nt('manha', 'Resumo da manhã e registro do sono')}${nt('tarefas', 'Afazeres pendentes (12h e 18h)')}${nt('habitos', 'Hábitos pendentes às 20h30')}${nt('agua', 'Lembretes de água')}${nt('contas', 'Contas vencendo e atrasadas')}${nt('pessoas', 'Aniversários e pessoas sem contato')}${nt('palavra', 'Leitura e versículos para revisar')}${nt('metas', 'Metas vencendo e revisão de domingo')}</div><div class="row">${btn('Testar', 'notifTest', '', 'sm')}${btn('Desativar', 'notifOff', '', 'ghost sm')}</div>${mode === 'nuvem' ? '' : '<p class="muted sm">Sem conta, os avisos só chegam com o Prumo aberto ou em segundo plano. Entre na sua conta para receber com o app fechado.</p>'}`;
   const instalado = isStandalone();
+  const contaCard = CLOUD ? card('Conta e sincronização', mode === 'nuvem' || mode === 'nuvem-off'
+    ? `<div class="hero-line"><span class="sync ${syncOk && online ? 'ok' : 'off'}"></span><div class="grow"><b>${esc(userEmail || 'Conectado')}</b><p class="muted sm">${syncOk && online ? 'Sincronizado. Tudo o que você muda aqui aparece no celular e no computador.' : 'Sem conexão agora. As mudanças ficam guardadas e sobem quando a internet voltar.'}</p></div></div>${btn('Sair da conta', 'sair', '', 'ghost sm')}`
+    : `<p class="muted">Você está usando sem conta: os dados ficam só neste aparelho. Entre para sincronizar celular e computador e receber avisos com o app fechado.</p>${btn('Entrar ou criar conta', 'irLogin', '', 'pri')}`) : '';
   return head('Ajustes', 'Perfil, notificações, app e backup') +
+    contaCard +
     card('Perfil e metas', f('nome', 'Nome', c.nome) + `<div class="grid2">${f('metaSono', 'Meta de sono (horas)', c.metaSono, '0.5')}${f('metaAgua', 'Meta de água (copos)', c.metaAgua, '1')}${f('metaTela', 'Meta de tela (minutos)', c.metaTela, '5')}${f('dizimoPct', 'Dízimo (% das entradas)', c.dizimoPct, '0.5')}${f('focoMin', 'Bloco de foco (minutos)', c.focoMin || 25, '5')}</div>`) +
     card('Aparência', `<div class="seg">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, l]) => `<button class="${tema === k ? 'on' : ''}" data-a="tema" data-p="${k}">${l}</button>`).join('')}</div>`) +
     card(icon('bell', 20) + ' Notificações', notifBody) +
@@ -769,8 +944,7 @@ function vAjustes() {
     card('Calendário do celular', `<p class="muted">Exporta blocos da rotina (repetindo toda semana), tarefas, contas e aniversários com alarme. Abra o arquivo no celular: o iPhone oferece adicionar ao Calendário; no Android, importe pelo Google Agenda no computador (Configurações, Importar).</p><div class="row">${btn('Exportar com alarmes (.ics)', 'expIcs', '', 'pri')}${btn('CSV (Google Agenda)', 'expCsv', '', 'ghost sm')}</div>`) +
     card('Backup', `<p class="muted">Uma cópia de todos os seus dados em um arquivo. ${mode === 'local' ? 'Seus dados ficam só neste aparelho: baixe um backup toda semana.' : ''}</p><div class="row">${btn('Baixar backup (.json)', 'expJson')}${btn('Importar backup', 'importar', '', 'ghost')}</div>${lsGet('lastBackup') ? `<p class="muted sm">Último backup: ${fmtD(lsGet('lastBackup'), { day: '2-digit', month: 'short', year: 'numeric' })}</p>` : ''}`) +
     card('Rotina', `<p class="muted">Substitui seus blocos e hábitos pelo modelo original. Suas marcações antigas continuam.</p>${btn('Reaplicar modelo da semana', 'reaplicar', '', 'bad')}`) +
-    card('Sincronização', `<p>${mode === 'nuvem' ? 'Conectado. Seus dados sincronizam entre os aparelhos em que você abrir o Prumo com a mesma conta.' : 'Seus dados ficam guardados neste aparelho e funcionam sem internet. Para passar para outro aparelho, baixe o backup aqui e importe lá.'}</p>`) +
-    `<p class="muted sm" style="text-align:center">Prumo · versão 2.0</p>`;
+    `<p class="muted sm" style="text-align:center">Prumo · versão 3.0</p>`;
 }
 /* ============ ações ============ */
 const A = {}, C = {};
@@ -782,6 +956,7 @@ function softRender() {
 function render() {
   const y = window.scrollY, root = $('#root');
   if (!ready) root.innerHTML = vLoading();
+  else if (mode === 'auth') root.innerHTML = vAuth();
   else if (!S.config) root.innerHTML = vOnboard();
   else root.innerHTML = vApp();
   window.scrollTo(0, y);
@@ -802,11 +977,58 @@ A.onb = () => {
   ui.tab = 'hoje'; render();
 };
 
+/* conta */
+const errPt = m => /Invalid login/i.test(m) ? 'E-mail ou senha incorretos.' : /not confirmed/i.test(m) ? 'Confirme seu e-mail pelo link que enviamos e tente de novo.' : /already registered|already been registered/i.test(m) ? 'Este e-mail já tem conta. Use Entrar.' : /Password should be|at least 6/i.test(m) ? 'A senha precisa ter pelo menos 6 caracteres.' : /valid email|invalid format/i.test(m) ? 'Digite um e-mail válido.' : /rate limit|too many/i.test(m) ? 'Muitas tentativas. Espere um pouco e tente de novo.' : /fetch|network/i.test(m) ? 'Sem conexão com a internet.' : m;
+A.authTab = p => { ui.authTab = p; ui.authMsg = ''; ui.authEmail = ($('#aEmail') || {}).value || ui.authEmail; render(); };
+async function doAuth() {
+  const email = ($('#aEmail').value || '').trim(), senha = $('#aSenha').value || '';
+  ui.authEmail = email;
+  const err = m => { const e = $('#aErr'); e.hidden = false; e.textContent = m; };
+  if (!email || !senha) return err('Preencha e-mail e senha.');
+  if (!sb) { try { await cloudInit(); } catch (e) { return err('Sem conexão com a internet.'); } }
+  const btnS = $('#authForm button[type=submit]'); btnS.disabled = true; btnS.textContent = 'Aguarde…';
+  try {
+    if (ui.authTab === 'criar') {
+      const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.origin } });
+      if (error) throw error;
+      if (!data.session) { ui.authTab = 'entrar'; ui.authMsg = ''; render(); openForm({ title: 'Confirme seu e-mail', fields: [{ t: 'note', k: 'n', l: `Enviamos um link para ${email}. Abra o e-mail, toque no link e depois volte aqui e entre com sua senha.` }], ok: 'Entendi', noCancel: true, noFocus: true }); return; }
+      await startCloud(data.session);
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
+      if (error) throw error;
+      await startCloud(data.session);
+    }
+  } catch (e) { btnS.disabled = false; btnS.textContent = ui.authTab === 'criar' ? 'Criar minha conta' : 'Entrar'; err(errPt(String(e.message || e))); }
+}
+A.esqueci = async () => {
+  const email = (($('#aEmail') || {}).value || '').trim();
+  if (!email) { const e = $('#aErr'); e.hidden = false; e.textContent = 'Digite seu e-mail acima e toque em Esqueci a senha.'; return; }
+  try { if (!sb) await cloudInit(); const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin }); if (error) throw error; toast('Enviamos um link para criar uma nova senha.'); }
+  catch (e) { toast(errPt(String(e.message || e))); }
+};
+A.novaSenha = () => openForm({ title: 'Criar nova senha', fields: [{ k: 's', l: 'Nova senha (mínimo 6 caracteres)', t: 'text', req: 1 }], ok: 'Salvar senha', noCancel: true, onSave: async v => { const { error } = await sb.auth.updateUser({ password: v.s }); toast(error ? errPt(error.message) : 'Senha alterada.'); } });
+A.semConta = () => { lsSet('semConta', true); mode = 'local'; render(); };
+A.irLogin = () => { lsSet('semConta', null); mode = 'auth'; ui.authTab = 'entrar'; render(); };
+A.sair = () => openForm({ title: 'Sair da conta?', fields: [{ t: 'note', k: 'n', l: 'Seus dados continuam salvos na conta. Para ver de novo neste aparelho, é só entrar.' }], ok: 'Sair', onSave: async () => {
+  await dropPush(); if (rtChan) { sb.removeChannel(rtChan); rtChan = null; }
+  await sb.auth.signOut(); KEYS.forEach(k => { delete S[k]; delete lastJ[k]; try { localStorage.removeItem(LS + k); } catch (e) { } });
+  lsSet('owner', null); uid = null; mode = 'auth'; ui.tab = 'hoje'; render();
+} });
+
+/* controles da tela Hoje */
+A.rotAll = () => { ui.rotAll = !ui.rotAll; render(); };
+A.qDia = p => { ui.qDia = p; const v = ($('#qTask') || {}).value; render(); const el = $('#qTask'); if (el) { el.value = v || ''; el.focus(); } };
+A.feedMais = () => { ui.feedMais = true; render(); };
+A.feedAntes = () => { ui.feedAntes = !ui.feedAntes; render(); };
+A.verTarefas = () => { ui.rsub = 'tarefas'; ui.tf = 'Todas'; A.go('rotina'); };
+A.scrollTo = p => { const el = document.getElementById(p); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+A.notifDepois = () => { lsSet('notifDepois', true); render(); };
+
 /* adicionar rápido */
 A.fab = () => openSheet('Adicionar rápido', [
   { a: 'qa', p: 'tarefa', i: 'task', l: 'Tarefa' }, { a: 'qa', p: 'gasto', i: 'fin', l: 'Gasto' },
   { a: 'qa', p: 'ideia', i: 'ideias', l: 'Ideia' }, { a: 'qa', p: 'agua', i: 'drop', l: '+1 copo de água' },
-  { a: 'qa', p: 'foco', i: 'timer', l: 'Iniciar foco' }, { a: 'qa', p: 'oracao', i: 'palavra', l: 'Pedido de oração' }
+  { a: 'qa', p: 'foco', i: 'timer', l: 'Iniciar foco' }, { a: 'qa', p: 'sono', i: 'moon', l: 'Registrar sono' }, { a: 'qa', p: 'oracao', i: 'palavra', l: 'Pedido de oração' }
 ]);
 A.qa = p => {
   if (p === 'tarefa') A.novaTarefa();
@@ -815,28 +1037,29 @@ A.qa = p => {
   else if (p === 'agua') { A.agua('1', { dataset: { d: today() } }); toast(`Água: ${getDia(today()).agua} de ${S.config.metaAgua} copos.`); }
   else if (p === 'foco') { A.go('hoje'); A.focoStart(); }
   else if (p === 'oracao') A.novaOracao();
+  else if (p === 'sono') openForm({ title: 'Sono da última noite', fields: [{ k: 'h', l: `Horas dormidas (meta ${S.config.metaSono}h)`, t: 'num', step: '0.5', req: 1 }, { k: 'deitei', l: 'Fui dormir às (opcional)', t: 'time' }], vals: { h: getDia(today()).sonoH, deitei: getDia(today()).deitei }, onSave: v => { const dd = S.saude.dias[today()] || (S.saude.dias[today()] = {}); dd.sonoH = v.h; if (v.deitei) dd.deitei = v.deitei; logF('saude', `Dormiu ${num1(v.h)}h`, 'saude'); touch('saude'); } });
 };
 
 /* hoje e rotina */
-A.togBloco = id => { const d = today(); const f = S.rotina.feito[d] || (S.rotina.feito[d] = []); const i = f.indexOf(id); if (i < 0) { f.push(id); buzz(); } else f.splice(i, 1); touch('rotina'); render(); };
-A.togHab = (id, el) => { const d = (el && el.dataset.d) || today(); const f = S.rotina.hab[d] || (S.rotina.hab[d] = []); const i = f.indexOf(id); if (i < 0) { f.push(id); buzz(); } else f.splice(i, 1); touch('rotina'); render(); if (d === today() && habsDia(d).every(h => habDone(h, d)) && i < 0) toast('Todos os hábitos de hoje feitos. Excelente.'); };
-A.togTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; t.done = !t.done; t.doneAt = t.done ? today() : ''; if (t.done) buzz(); touch('rotina'); render(); };
-A.addTarefaHoje = v => { v = (v || '').trim(); if (!v) return; S.rotina.tarefas.push({ id: nid(), t: v, data: today(), cat: 'Pessoal', pri: 'média', done: false, doneAt: '' }); ui.focus = 'qTask'; touch('rotina'); render(); };
+A.togBloco = id => { const d = today(); const f = S.rotina.feito[d] || (S.rotina.feito[d] = []); const i = f.indexOf(id); const b = S.rotina.blocos.find(x => x.id === id); if (i < 0) { f.push(id); buzz(); if (b) logF('rotina', 'Bloco concluído: ' + b.t, 'rotina'); } else f.splice(i, 1); touch('rotina'); render(); };
+A.togHab = (id, el) => { const d = (el && el.dataset.d) || today(); const f = S.rotina.hab[d] || (S.rotina.hab[d] = []); const i = f.indexOf(id); if (i < 0) { f.push(id); buzz(); const h = S.rotina.habitos.find(x => x.id === id); if (h) logF('task', 'Hábito feito: ' + h.t, 'rotina'); } else f.splice(i, 1); touch('rotina'); render(); if (d === today() && habsDia(d).every(h => habDone(h, d)) && i < 0) toast('Todos os hábitos de hoje feitos. Excelente.'); };
+A.togTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; t.done = !t.done; t.doneAt = t.done ? today() : ''; if (t.done) { buzz(); logF('task', 'Afazer concluído: ' + t.t, 'rotina'); } touch('rotina'); render(); };
+A.addTarefaHoje = v => { v = (v || '').trim(); if (!v) return; S.rotina.tarefas.push({ id: nid(), t: v, data: ui.qDia === 'amanha' ? addDays(today(), 1) : today(), cat: 'Pessoal', pri: 'média', done: false, doneAt: '' }); logF('plus', 'Novo afazer: ' + v, 'rotina'); ui.focus = 'qTask'; touch('rotina'); render(); };
 A.addTarefaHojeBtn = () => A.addTarefaHoje(($('#qTask') || {}).value);
 A.limparTarefas = () => { const n = S.rotina.tarefas.filter(t => t.done).length; S.rotina.tarefas = S.rotina.tarefas.filter(t => !t.done); touch('rotina'); render(); toast(`${n} tarefa${n === 1 ? '' : 's'} removida${n === 1 ? '' : 's'}.`); };
 A.rsub = p => { ui.rsub = p; render(); };
 A.rdia = p => { ui.rd = +p; render(); };
 A.tf = p => { ui.tf = p; render(); };
 const blocoFields = [{ k: 't', l: 'Nome', t: 'text', req: 1 }, { k: 'ini', l: 'Início', t: 'time', req: 1 }, { k: 'fim', l: 'Fim (opcional)', t: 'time' }, { k: 'cat', l: 'Categoria', t: 'sel', o: Object.entries(CATS) }, { k: 'dias', l: 'Dias da semana', t: 'days', req: 1 }];
-A.novoBloco = () => openForm({ title: 'Novo bloco', fields: blocoFields, vals: { cat: 'estudo', dias: [ui.rd] }, onSave: v => { S.rotina.blocos.push({ id: nid(), ...v }); touch('rotina'); } });
-A.editBloco = id => { const b = S.rotina.blocos.find(x => x.id === id); if (!b) return; openForm({ title: 'Editar bloco', fields: blocoFields, vals: b, onSave: v => { Object.assign(b, v); touch('rotina'); }, onDel: () => { S.rotina.blocos = S.rotina.blocos.filter(x => x.id !== id); touch('rotina'); } }); };
+A.novoBloco = () => openForm({ title: 'Novo bloco', fields: blocoFields, vals: { cat: 'estudo', dias: [ui.rd] }, onSave: v => { S.rotina.blocos.push({ id: nid(), ...v }); logF('rotina', `Rotina: novo bloco ${v.t} às ${v.ini}`, 'rotina'); touch('rotina'); } });
+A.editBloco = id => { const b = S.rotina.blocos.find(x => x.id === id); if (!b) return; openForm({ title: 'Editar bloco', fields: blocoFields, vals: b, onSave: v => { Object.assign(b, v); logF('rotina', `Rotina alterada: ${v.t} às ${v.ini}`, 'rotina'); touch('rotina'); }, onDel: () => { S.rotina.blocos = S.rotina.blocos.filter(x => x.id !== id); touch('rotina'); } }); };
 A.aplicarModelo = () => { S.rotina.blocos = tplBlocos(); if (!S.rotina.habitos.length) S.rotina.habitos = tplHabitos(); touch('rotina'); render(); };
 A.reaplicar = () => openForm({ title: 'Reaplicar o modelo da semana?', fields: [{ t: 'note', k: 'n', l: 'Seus blocos e hábitos atuais serão substituídos pelo modelo original. Suas marcações antigas continuam salvas.' }], ok: 'Reaplicar', onSave: () => { S.rotina.blocos = tplBlocos(); S.rotina.habitos = tplHabitos(); touch('rotina'); toast('Modelo aplicado.'); } });
 const habFields = [{ k: 't', l: 'Nome do hábito', t: 'text', req: 1 }, { k: 'dias', l: 'Em quais dias', t: 'days', req: 1 }];
-A.novoHab = () => openForm({ title: 'Novo hábito', fields: habFields, vals: { dias: [0, 1, 2, 3, 4, 5, 6] }, onSave: v => { S.rotina.habitos.push({ id: nid(), ...v }); touch('rotina'); } });
+A.novoHab = () => openForm({ title: 'Novo hábito', fields: habFields, vals: { dias: [0, 1, 2, 3, 4, 5, 6] }, onSave: v => { S.rotina.habitos.push({ id: nid(), ...v }); logF('task', 'Novo hábito: ' + v.t, 'rotina'); touch('rotina'); } });
 A.editHab = id => { const h = S.rotina.habitos.find(x => x.id === id); if (!h) return; openForm({ title: 'Editar hábito', fields: habFields, vals: h, onSave: v => { Object.assign(h, v); touch('rotina'); }, onDel: () => { S.rotina.habitos = S.rotina.habitos.filter(x => x.id !== id); touch('rotina'); } }); };
 const tarFields = [{ k: 't', l: 'Tarefa', t: 'text', req: 1 }, { k: 'data', l: 'Data (opcional)', t: 'date' }, { k: 'cat', l: 'Área', t: 'sel', o: ['Escola', 'Empresa', 'Pessoal', 'Estudos'] }, { k: 'pri', l: 'Prioridade', t: 'sel', o: ['alta', 'média', 'baixa'] }];
-A.novaTarefa = () => openForm({ title: 'Nova tarefa', fields: tarFields, vals: { cat: ui.tf === 'Todas' ? 'Pessoal' : ui.tf, pri: 'média', data: today() }, onSave: v => { S.rotina.tarefas.push({ id: nid(), done: false, doneAt: '', ...v }); touch('rotina'); } });
+A.novaTarefa = () => openForm({ title: 'Nova tarefa', fields: tarFields, vals: { cat: ui.tf === 'Todas' ? 'Pessoal' : ui.tf, pri: 'média', data: today() }, onSave: v => { S.rotina.tarefas.push({ id: nid(), done: false, doneAt: '', ...v }); logF('plus', 'Novo afazer: ' + v.t + (v.data ? ' (' + fmtD(v.data) + ')' : ''), 'rotina'); touch('rotina'); } });
 A.editTarefa = id => { const t = S.rotina.tarefas.find(x => x.id === id); if (!t) return; openForm({ title: 'Editar tarefa', fields: tarFields, vals: t, onSave: v => { Object.assign(t, v); touch('rotina'); }, onDel: () => { S.rotina.tarefas = S.rotina.tarefas.filter(x => x.id !== id); touch('rotina'); } }); };
 
 /* foco */
@@ -846,7 +1069,7 @@ function finishFoco() {
   const mn = (ui.timer && ui.timer.min) || 25;
   ui.timer = null; lsSet('timer', null); document.title = 'Prumo';
   const d = today(); const f = S.rotina.foco || (S.rotina.foco = {}); const x = f[d] || (f[d] = { n: 0, min: 0 });
-  x.n++; x.min += mn; touch('rotina'); toast('Bloco de foco concluído. Pausa de 5 minutos.'); buzz(); render();
+  x.n++; x.min += mn; logF('timer', `Foco de ${mn} minutos concluído`, 'hoje'); touch('rotina'); toast('Bloco de foco concluído. Pausa de 5 minutos.'); buzz(); render();
   if (canNotify()) notify('f:' + Date.now(), 'Foco concluído', `Mais ${mn} minutos de foco. Faça uma pausa de 5 minutos.`, 'hoje', true);
 }
 let tickN = 0;
@@ -860,9 +1083,9 @@ function tick() {
 }
 
 /* saúde */
-C.sd = (v, el) => { let x = v; if (el.dataset.n) x = v === '' ? null : Number(v); setDia(el.dataset.d || today(), el.dataset.k, x, true); };
+C.sd = (v, el) => { let x = v; if (el.dataset.n) x = v === '' ? null : Number(v); if (el.dataset.k === 'sonoH' && x != null) logF('saude', `Dormiu ${num1(x)}h`, 'saude'); setDia(el.dataset.d || today(), el.dataset.k, x, true); };
 A.sdv = (p, el) => { const [k, v] = p.split(':'); const d = el.dataset.d; const cur = getDia(d)[k]; setDia(d, k, cur === +v ? null : +v); };
-A.sdtog = (p, el) => { const d = el.dataset.d; const cur = p.split('.').reduce((o, k) => o && o[k], getDia(d)); setDia(d, p, !cur); };
+A.sdtog = (p, el) => { const d = el.dataset.d; const cur = p.split('.').reduce((o, k) => o && o[k], getDia(d)); if (p === 'treino.feito' && !cur) logF('saude', 'Treino registrado', 'saude'); setDia(d, p, !cur); };
 A.agua = (p, el) => { const d = (el && el.dataset.d) || today(); setDia(d, 'agua', Math.max(0, (getDia(d).agua || 0) + Number(p))); if (Number(p) > 0) buzz(); };
 A.sdate = p => { if (p === 'hoje') ui.sd = ''; else { const n = addDays(ui.sd || today(), Number(p)); ui.sd = n >= today() ? '' : n; } render(); };
 
@@ -882,7 +1105,7 @@ A.novoLanc = () => {
       const n = Math.max(1, Math.round(v.parcelas || 1));
       if (v.tipo === 's' && n > 1) { const g = nid(), each = Math.round(v.v / n * 100) / 100; for (let i = 0; i < n; i++) Wl.tx.push({ id: nid(), tipo: 's', v: each, cat: v.cat, data: addMonthDate(v.data, i), desc: v.desc, cartao: true, par: `${i + 1}/${n}`, grp: g }); }
       else Wl.tx.push({ id: nid(), tipo: v.tipo, v: v.v, cat: v.cat, data: v.data, desc: v.desc, cartao: v.cartao });
-      touch('fin'); toast('Lançado.');
+      logF('fin', `${v.tipo === 'e' ? 'Entrada' : 'Gasto'} de ${money(v.v)}: ${v.desc || v.cat} (${w})`, 'fin'); touch('fin'); toast('Lançado.');
     }
   });
 };
@@ -895,13 +1118,13 @@ A.pagarConta = id => {
   const Wl = S.fin[ui.w], c = Wl.contas.find(x => x.id === id), m = ui.mes; if (!c) return;
   c.pagos = c.pagos || {};
   if (c.pagos[m]) { delete c.pagos[m]; Wl.tx = Wl.tx.filter(x => !(x.bill === id && x.mes === m)); if (c.restam != null) c.restam++; }
-  else { c.pagos[m] = true; Wl.tx.push({ id: nid(), tipo: 's', v: c.v, cat: 'Contas fixas', data: mesOf(today()) === m ? today() : dueOf(c, m), desc: c.t, bill: id, mes: m }); if (c.restam != null && c.restam > 0) c.restam--; buzz(); }
+  else { c.pagos[m] = true; Wl.tx.push({ id: nid(), tipo: 's', v: c.v, cat: 'Contas fixas', data: mesOf(today()) === m ? today() : dueOf(c, m), desc: c.t, bill: id, mes: m }); if (c.restam != null && c.restam > 0) c.restam--; buzz(); logF('fin', `Conta paga: ${c.t} (${money(c.v)})`, 'fin'); }
   touch('fin'); render();
 };
 const prevFields = [{ k: 't', l: 'O que vai entrar', t: 'text', req: 1 }, { k: 'v', l: 'Valor (R$)', t: 'num', step: '0.01', req: 1 }, { k: 'data', l: 'Data prevista', t: 'date', req: 1 }];
 A.novaPrev = () => openForm({ title: 'Nova entrada prevista', fields: prevFields, vals: { data: addDays(today(), 7) }, onSave: v => { S.fin[ui.w].prev.push({ id: nid(), rec: false, ...v }); touch('fin'); } });
 A.editPrev = id => { const Wl = S.fin[ui.w], p = Wl.prev.find(x => x.id === id); if (!p) return; openForm({ title: 'Editar entrada prevista', fields: prevFields, vals: p, onSave: v => { Object.assign(p, v); touch('fin'); }, onDel: () => { Wl.prev = Wl.prev.filter(x => x.id !== id); touch('fin'); } }); };
-A.recebi = id => { const w = ui.w, Wl = S.fin[w], p = Wl.prev.find(x => x.id === id); if (!p) return; p.rec = true; Wl.tx.push({ id: nid(), tipo: 'e', v: p.v, cat: CATFIN[w].e[0], data: today(), desc: p.t }); touch('fin'); render(); };
+A.recebi = id => { const w = ui.w, Wl = S.fin[w], p = Wl.prev.find(x => x.id === id); if (!p) return; p.rec = true; Wl.tx.push({ id: nid(), tipo: 'e', v: p.v, cat: CATFIN[w].e[0], data: today(), desc: p.t }); logF('fin', `Recebeu ${money(p.v)}: ${p.t}`, 'fin'); touch('fin'); render(); };
 const desFields = [{ k: 't', l: 'O que você quer', t: 'text', req: 1 }, { k: 'v', l: 'Preço (R$)', t: 'num', step: '0.01' }];
 A.novoDesejo = () => openForm({ title: 'Novo desejo', fields: desFields, onSave: v => { S.fin.desejos.push({ id: nid(), add: today(), comprado: false, ...v, v: v.v || 0 }); touch('fin'); } });
 A.editDesejo = id => { const x = S.fin.desejos.find(d => d.id === id); if (!x) return; openForm({ title: 'Editar desejo', fields: desFields, vals: x, onSave: v => { Object.assign(x, v, { v: v.v || 0 }); touch('fin'); }, onDel: () => { S.fin.desejos = S.fin.desejos.filter(d => d.id !== id); touch('fin'); } }); };
@@ -916,21 +1139,21 @@ A.expFinCsv = () => {
 A.msub = p => { ui.msub = p; render(); };
 A.ma = p => { ui.ma = p; render(); };
 const metaFields = [{ k: 't', l: 'Meta', t: 'text', req: 1 }, { k: 'area', l: 'Área', t: 'sel', o: AREAS }, { k: 'prazo', l: 'Prazo (opcional)', t: 'date' }];
-A.novaMeta = () => openForm({ title: 'Nova meta', fields: metaFields, vals: { area: ui.ma === 'Todas' ? 'Pessoal' : ui.ma }, onSave: v => { S.metas.metas.push({ id: nid(), done: false, doneAt: '', ...v }); touch('metas'); } });
+A.novaMeta = () => openForm({ title: 'Nova meta', fields: metaFields, vals: { area: ui.ma === 'Todas' ? 'Pessoal' : ui.ma }, onSave: v => { S.metas.metas.push({ id: nid(), done: false, doneAt: '', ...v }); logF('metas', 'Nova meta: ' + v.t, 'metas'); touch('metas'); } });
 A.editMeta = id => { const m = S.metas.metas.find(x => x.id === id); if (!m) return; openForm({ title: 'Editar meta', fields: metaFields, vals: m, onSave: v => { Object.assign(m, v); touch('metas'); }, onDel: () => { S.metas.metas = S.metas.metas.filter(x => x.id !== id); touch('metas'); } }); };
-A.togMeta = id => { const m = S.metas.metas.find(x => x.id === id); if (!m) return; m.done = !m.done; m.doneAt = m.done ? today() : ''; touch('metas'); render(); if (m.done) { buzz(); toast('Meta concluída. Boa.'); } };
+A.togMeta = id => { const m = S.metas.metas.find(x => x.id === id); if (!m) return; m.done = !m.done; m.doneAt = m.done ? today() : ''; touch('metas'); render(); if (m.done) { buzz(); toast('Meta concluída. Boa.'); logF('metas', 'Meta concluída: ' + m.t, 'metas'); } };
 const conqFields = [{ k: 't', l: 'Conquista', t: 'text', req: 1 }, { k: 'data', l: 'Data', t: 'date', req: 1 }, { k: 'nota', l: 'Nota (opcional)', t: 'text' }];
-A.novaConq = () => openForm({ title: 'Nova conquista', fields: conqFields, vals: { data: today() }, onSave: v => { S.metas.conquistas.push({ id: nid(), ...v }); touch('metas'); } });
+A.novaConq = () => openForm({ title: 'Nova conquista', fields: conqFields, vals: { data: today() }, onSave: v => { S.metas.conquistas.push({ id: nid(), ...v }); logF('metas', 'Conquista: ' + v.t, 'metas'); touch('metas'); } });
 A.editConq = id => { const q = S.metas.conquistas.find(x => x.id === id); if (!q) return; openForm({ title: 'Editar conquista', fields: conqFields, vals: q, onSave: v => { Object.assign(q, v); touch('metas'); }, onDel: () => { S.metas.conquistas = S.metas.conquistas.filter(x => x.id !== id); touch('metas'); } }); };
 
 /* projetos e ideias */
 A.pv = p => { ui.pv = p; render(); };
 const projFields = [{ k: 't', l: 'Nome do projeto', t: 'text', req: 1 }, { k: 'tipo', l: 'Tipo', t: 'sel', o: ['Empresa', 'Pessoal', 'Estudos'] }, { k: 'status', l: 'Situação', t: 'sel', o: [['afazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Concluído']] }, { k: 'prazo', l: 'Prazo (opcional)', t: 'date' }, { k: 'desc', l: 'Descrição (opcional)', t: 'area', rows: 3 }];
-A.novoProj = () => openForm({ title: 'Novo projeto', fields: projFields, vals: { tipo: 'Empresa', status: 'afazer' }, onSave: v => { S.proj.projetos.push({ id: nid(), passos: [], ...v }); touch('proj'); } });
+A.novoProj = () => openForm({ title: 'Novo projeto', fields: projFields, vals: { tipo: 'Empresa', status: 'afazer' }, onSave: v => { S.proj.projetos.push({ id: nid(), passos: [], ...v }); logF('proj', 'Novo projeto: ' + v.t, 'proj'); touch('proj'); } });
 A.editProj = id => { const p = S.proj.projetos.find(x => x.id === id); if (!p) return; ui.openProj = id; openForm({ title: 'Editar projeto', fields: projFields, vals: p, onSave: v => { Object.assign(p, v); touch('proj'); }, onDel: () => { S.proj.projetos = S.proj.projetos.filter(x => x.id !== id); ui.openProj = null; touch('proj'); } }); };
 A.abrirProj = id => { ui.openProj = id; render(); };
 A.fecharProj = () => { ui.openProj = null; render(); };
-A.statusProj = p => { const [id, st] = p.split(':'); const x = S.proj.projetos.find(q => q.id === id); if (x) { x.status = st; ui.openProj = id; touch('proj'); render(); } };
+A.statusProj = p => { const [id, st] = p.split(':'); const x = S.proj.projetos.find(q => q.id === id); if (x) { x.status = st; if (st === 'feito') logF('proj', 'Projeto concluído: ' + x.t, 'proj'); ui.openProj = id; touch('proj'); render(); } };
 A.addPasso = (v, el, pid) => { v = (v || '').trim(); const p = S.proj.projetos.find(x => x.id === pid); if (!v || !p) return; p.passos.push({ id: nid(), t: v, done: false }); ui.openProj = pid; ui.focus = 'novoPasso'; touch('proj'); render(); };
 A.addPassoBtn = pid => A.addPasso(($('#novoPasso') || {}).value, null, pid);
 A.togPasso = p => { const [pid, sid] = p.split(':'); const pr = S.proj.projetos.find(x => x.id === pid); const s = pr && pr.passos.find(x => x.id === sid); if (s) { s.done = !s.done; if (s.done) buzz(); ui.openProj = pid; touch('proj'); render(); } };
@@ -939,7 +1162,7 @@ A.addIdeia = v => {
   v = (v || '').trim(); if (!v) return;
   const tags = [...v.matchAll(/#([\p{L}\p{N}_-]+)/gu)].map(m => m[1].toLowerCase());
   const t = v.replace(/#[\p{L}\p{N}_-]+/gu, '').replace(/\s+/g, ' ').trim() || v;
-  S.proj.ideias.push({ id: nid(), t, tags: [...new Set(tags)], data: today(), proj: '' }); if (ui.tab === 'ideias') ui.focus = 'ideiaIn'; touch('proj'); render();
+  S.proj.ideias.push({ id: nid(), t, tags: [...new Set(tags)], data: today(), proj: '' }); logF('ideias', 'Nova ideia: ' + t, 'ideias'); if (ui.tab === 'ideias') ui.focus = 'ideiaIn'; touch('proj'); render();
 };
 A.addIdeiaBtn = () => A.addIdeia(($('#ideiaIn') || {}).value);
 A.itag = p => { ui.itag = p || ''; render(); };
@@ -956,14 +1179,14 @@ A.editItem = p => { const [tid, iid] = p.split(':'); const t = S.estudos.trilhas
 /* palavra */
 A.psub = p => { ui.psub = p; render(); };
 C.livro = v => { S.palavra.atual = v; touch('palavra'); render(); };
-A.togCap = p => { const l = S.palavra.atual; if (!l) return; const o = S.palavra.lidos[l] || (S.palavra.lidos[l] = {}); if (o[p]) delete o[p]; else { o[p] = today(); buzz(); } touch('palavra'); render(); };
+A.togCap = p => { const l = S.palavra.atual; if (!l) return; const o = S.palavra.lidos[l] || (S.palavra.lidos[l] = {}); if (o[p]) delete o[p]; else { o[p] = today(); buzz(); logF('palavra', `Leu ${l} ${p}`, 'palavra'); } touch('palavra'); render(); };
 const notaFields = [{ k: 'ref', l: 'Passagem (ex.: João 3)', t: 'text', req: 1 }, { k: 't', l: 'Título (opcional)', t: 'text' }, { k: 'txt', l: 'O que diz, o que significa, como aplico', t: 'area', rows: 6, req: 1 }];
 A.novaNota = () => openForm({ title: 'Nova anotação', fields: notaFields, vals: { ref: S.palavra.atual }, onSave: v => { S.palavra.notas.push({ id: nid(), data: today(), ...v }); touch('palavra'); } });
 A.editNota = id => { const n = S.palavra.notas.find(x => x.id === id); if (!n) return; openForm({ title: 'Editar anotação', fields: notaFields, vals: n, onSave: v => { Object.assign(n, v); touch('palavra'); }, onDel: () => { S.palavra.notas = S.palavra.notas.filter(x => x.id !== id); touch('palavra'); } }); };
 const oraFields = [{ k: 'tipo', l: 'Tipo', t: 'sel', o: [['pedido', 'Pedido'], ['gratidao', 'Gratidão']] }, { k: 'txt', l: 'Texto', t: 'area', rows: 3, req: 1 }];
-A.novaOracao = () => openForm({ title: 'Nova oração', fields: oraFields, vals: { tipo: 'pedido' }, onSave: v => { S.palavra.oracoes.push({ id: nid(), data: today(), resp: '', ...v }); touch('palavra'); } });
+A.novaOracao = () => openForm({ title: 'Nova oração', fields: oraFields, vals: { tipo: 'pedido' }, onSave: v => { S.palavra.oracoes.push({ id: nid(), data: today(), resp: '', ...v }); logF('palavra', v.tipo === 'gratidao' ? 'Registrou uma gratidão' : 'Novo pedido de oração', 'palavra'); touch('palavra'); } });
 A.editOracao = id => { const o = S.palavra.oracoes.find(x => x.id === id); if (!o) return; openForm({ title: 'Editar oração', fields: oraFields, vals: o, onSave: v => { Object.assign(o, v); touch('palavra'); }, onDel: () => { S.palavra.oracoes = S.palavra.oracoes.filter(x => x.id !== id); touch('palavra'); } }); };
-A.togOracao = id => { const o = S.palavra.oracoes.find(x => x.id === id); if (o) { o.resp = o.resp ? '' : today(); touch('palavra'); render(); } };
+A.togOracao = id => { const o = S.palavra.oracoes.find(x => x.id === id); if (o) { o.resp = o.resp ? '' : today(); if (o.resp) logF('palavra', 'Oração respondida: ' + o.txt.slice(0, 60), 'palavra'); touch('palavra'); render(); } };
 const versFields = [{ k: 'ref', l: 'Referência (ex.: Salmos 23:1)', t: 'text', req: 1 }, { k: 'txt', l: 'Texto (na versão que você usa)', t: 'area', rows: 4, req: 1 }];
 A.novoVers = () => openForm({ title: 'Novo versículo', fields: versFields, onSave: v => { S.palavra.versiculos.push({ id: nid(), box: 0, next: addDays(today(), 1), ...v }); touch('palavra'); } });
 A.editVers = id => { const x = S.palavra.versiculos.find(v => v.id === id); if (!x) return; openForm({ title: 'Editar versículo', fields: versFields, vals: x, onSave: v => { Object.assign(x, v); touch('palavra'); }, onDel: () => { S.palavra.versiculos = S.palavra.versiculos.filter(v => v.id !== id); touch('palavra'); } }); };
@@ -973,7 +1196,7 @@ A.revVers = p => { const [id, ok] = p.split(':'); const x = S.palavra.versiculos
 const pesFields = [{ k: 'nome', l: 'Nome', t: 'text', req: 1 }, { k: 'rel', l: 'Quem é (opcional)', t: 'text' }, { k: 'tel', l: 'WhatsApp com DDD (opcional)', t: 'tel', ph: '(11) 98765-4321' }, { k: 'cada', l: 'Falar a cada quantos dias', t: 'num', step: '1' }, { k: 'ultimo', l: 'Último contato (opcional)', t: 'date' }, { k: 'aniv', l: 'Aniversário (opcional)', t: 'date' }];
 A.novaPessoa = () => openForm({ title: 'Nova pessoa', fields: pesFields, vals: { cada: 14, ultimo: today() }, onSave: v => { S.pessoas.lista.push({ id: nid(), ...v, cada: v.cada || 14 }); touch('pessoas'); } });
 A.editPessoa = id => { const p = S.pessoas.lista.find(x => x.id === id); if (!p) return; openForm({ title: 'Editar pessoa', fields: pesFields, vals: p, onSave: v => { Object.assign(p, v, { cada: v.cada || 14 }); touch('pessoas'); }, onDel: () => { S.pessoas.lista = S.pessoas.lista.filter(x => x.id !== id); touch('pessoas'); } }); };
-A.falei = id => { const p = S.pessoas.lista.find(x => x.id === id); if (p) { p.ultimo = today(); buzz(); touch('pessoas'); render(); } };
+A.falei = id => { const p = S.pessoas.lista.find(x => x.id === id); if (p) { p.ultimo = today(); buzz(); logF('pessoas', 'Falou com ' + p.nome, 'pessoas'); touch('pessoas'); render(); } };
 A.waFalei = id => { const p = S.pessoas.lista.find(x => x.id === id); if (p) { p.ultimo = today(); touch('pessoas'); setTimeout(render, 300); } };
 
 /* diário, princípios e revisão */
@@ -999,13 +1222,26 @@ A.notifOn = async () => {
   if (!notifSupported()) { render(); return; }
   let perm = Notification.permission;
   if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch (e) { } }
-  if (perm === 'granted') { S.config.notif = Object.assign(NOTIF0(), S.config.notif || {}, { on: true }); touch('config'); render(); notify('t:' + Date.now(), 'Notificações ativadas', 'O Prumo vai te avisar dos horários da rotina.', 'hoje', true); }
+  if (perm === 'granted') { S.config.notif = Object.assign(NOTIF0(), S.config.notif || {}, { on: true }); touch('config'); render(); const ok = await setupPush(); if (!ok) notify('t:' + Date.now(), 'Notificações ativadas', 'O Prumo vai te avisar dos horários da rotina.', 'hoje', true); else toast('Notificações ativadas neste aparelho.'); }
   else { toast('Permissão não concedida.'); render(); }
 };
-A.notifOff = () => { S.config.notif.on = false; touch('config'); render(); };
+A.notifOff = async () => { await dropPush(); S.config.notif.on = false; touch('config'); render(); };
 A.notifTog = p => { S.config.notif[p] = !S.config.notif[p]; touch('config'); render(); };
 C.notifAntes = v => { S.config.notif.antes = Number(v); touch('config'); };
-A.notifTest = () => notify('t:' + Date.now(), 'Teste do Prumo', 'Assim chegam os seus lembretes.', 'hoje', true);
+A.notifTest = async () => {
+  if (pushOk && sb) {
+    try {
+      const { data } = await sb.auth.getSession();
+      const r = await fetch('/api/test', { method: 'POST', headers: { Authorization: 'Bearer ' + data.session.access_token } });
+      const j = await r.json();
+      if (r.ok) toast(`Teste enviado para ${j.enviados} de ${j.aparelhos} aparelho${j.aparelhos === 1 ? '' : 's'}.`);
+      else toast('O servidor de notificações ainda não está configurado.');
+    } catch (e) { toast('Não consegui falar com o servidor.'); }
+    return;
+  }
+  notify('t:' + Date.now(), 'Teste do Prumo', 'Assim chegam os seus lembretes.', 'hoje', true);
+};
+A.pushAqui = async () => { const ok = await setupPush(); toast(ok ? 'Este aparelho vai receber notificações.' : 'Não consegui ativar neste aparelho.'); render(); };
 A.instalOk = () => { lsSet('instalOk', true); render(); };
 A.instalar = async () => {
   if (deferredInstall) {
@@ -1100,6 +1336,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-c]'); if (!el) return;
   const f = C[el.dataset.c]; if (f) f(el.value, el, el.dataset.p);
 });
+document.addEventListener('submit', e => { if (e.target.id === 'authForm') { e.preventDefault(); doAuth(); } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   const el = e.target; if (!el.dataset || !el.dataset.enter) return;
