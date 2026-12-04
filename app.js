@@ -67,6 +67,7 @@ const ICONS = {
   phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  skip: '<path d="M5 5l9 7-9 7z"/><path d="M19 5v14"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   leaf: '<path d="M12 3c4 2.6 5.6 6.6 4.3 10-.8 2.2-2.4 3.4-4.3 3.6-1.9-.2-3.5-1.4-4.3-3.6C6.4 9.6 8 5.6 12 3z"/><path d="M12 21V7"/>'
@@ -657,13 +658,41 @@ function vApp() {
   const V = { hoje: vHoje, rotina: vRotina, saude: vSaude, fin: vFin, mais: vMais, palavra: vPalavra, metas: vMetas, proj: vProj, ideias: vIdeias, estudos: vEstudos, pessoas: vPessoas, diario: vDiario, revisao: vRevisao, ajustes: vAjustes };
   const enter = lastTab !== t; lastTab = t;
   const mbar = t === 'hoje' ? '' : `<div class="mbar">${LOGO(26)}<span>Prumo</span><span class="sp"></span><button class="ib" data-a="go" data-p="ajustes" aria-label="Ajustes">${icon('ajustes', 20)}</button></div>`;
-  return `<div class="app"><aside class="side" aria-label="Menu"><div class="brand">${LOGO(34)}Prumo</div>${side}</aside><main class="main ${enter ? 'enter' : ''}" id="main">${mbar}${banner}${(V[t] || vHoje)()}</main><nav class="bottom" aria-label="Menu principal">${bottom}</nav><button class="fab" data-a="fab" aria-label="Adicionar rápido">${icon('plus', 26)}</button></div>`;
+  return `<div class="app"><aside class="side" aria-label="Menu"><div class="brand">${LOGO(34)}Prumo</div>${side}</aside><main class="main ${enter ? 'enter' : ''}" id="main">${mbar}${banner}${(V[t] || vHoje)()}${chaoPagina()}</main><nav class="bottom" aria-label="Menu principal">${bottom}</nav><button class="fab" data-a="fab" aria-label="Adicionar rápido">${icon('plus', 26)}</button></div>`;
 }
 function vMais() {
   const desc = { palavra: 'Leitura, estudo, oração', metas: 'Metas e conquistas', proj: 'Quadro e lista', ideias: 'Captura rápida', estudos: 'Trilhas e leituras', pessoas: 'Quem cuidar', diario: 'Diário e princípios', revisao: 'Revisão da semana', ajustes: 'Notificações, app, backup' };
   return head('Mais', 'Tudo o que não cabe na barra de baixo') + `<div class="more-grid">${MAIS.map(id => `<button class="${id === 'palavra' ? 'hl' : ''}" data-a="go" data-p="${id}">${icon(id)}<span>${NAV.find(n => n.id === id).l}</span><span class="muted sm" style="font-weight:500">${desc[id]}</span></button>`).join('')}</div>`;
 }
 
+/* ---- natureza: chão em camadas e bichinhos ---- */
+const capim = (w, y, seed) => { let d = ''; for (let x = -4, i = 0; x < w + 8; x += 7, i++) { const h = 7 + Math.abs(Math.sin(i * 1.7 + seed)) * 9, lean = Math.sin(i * 2.3 + seed) * 3; d += `M${x} ${y}L${(x + 3 + lean).toFixed(1)} ${(y - h).toFixed(1)}L${x + 6} ${y}Z`; } return d; };
+const pedras = (L) => L.map(([x, y, rx, ry, c]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}"/>`).join('');
+const GROUND_HERO = `<svg class="gr" viewBox="0 0 800 64" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<g class="capim"><path d="${capim(800, 24, 1)}" fill="#7cc142"/><path d="${capim(800, 26, 4)}" fill="#8fd14f"/></g>
+<path d="M0 22 C120 18 220 26 340 21 S600 17 800 23 V64 H0Z" fill="#8fd14f"/>
+<path d="M0 30 C140 26 260 34 400 29 S650 25 800 31 V64 H0Z" fill="#b8693d"/>
+<path d="M0 43 C160 39 300 47 460 42 S690 38 800 44 V64 H0Z" fill="#9a5130"/>
+<path d="M0 54 C180 51 330 57 500 53 S700 51 800 55 V64 H0Z" fill="#7a3d22"/>
+<path d="M120 31 q-3 6 1 11 M126 31 q4 5 1 9 M560 30 q-2 7 2 12 M690 32 q3 5 -1 9" stroke="#e7b48a" stroke-width="1.1" fill="none" opacity=".55" stroke-linecap="round"/>
+${pedras([[230, 37, 4, 2.6, '#7a4a33'], [470, 49, 5, 3, '#6a3d2a'], [650, 38, 3, 2, '#7a4a33'], [60, 50, 3.5, 2.2, '#5e3424'], [330, 58, 6, 3, '#5a3120']])}
+</svg>`;
+const GROUND_PAGE = `<svg class="gr" viewBox="0 0 800 120" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<g class="capim"><path d="${capim(800, 22, 7)}" fill="#7cc142"/><path d="${capim(800, 24, 2)}" fill="#8fd14f"/></g>
+<path d="M0 20 C150 16 260 24 400 19 S640 15 800 21 V120 H0Z" fill="#8fd14f"/>
+<path d="M0 30 C170 25 290 35 430 29 S660 24 800 31 V120 H0Z" fill="#b8693d"/>
+<path d="M0 56 C150 50 300 62 470 55 S690 49 800 57 V120 H0Z" fill="#a35a33"/>
+<path d="M0 80 C190 74 330 86 500 79 S700 74 800 81 V120 H0Z" fill="#8a4628"/>
+<path d="M0 101 C170 97 340 106 520 100 S710 97 800 102 V120 H0Z" fill="#6c341d"/>
+<path d="M90 31 q-4 8 1 15 q3 4 0 8 M300 31 q4 7 -1 13 M610 30 q-3 9 2 16 M740 32 q3 6 -2 11" stroke="#e7b48a" stroke-width="1.2" fill="none" opacity=".5" stroke-linecap="round"/>
+${pedras([[180, 47, 6, 3.5, '#7a4a33'], [420, 70, 8, 4.5, '#6a3d2a'], [640, 66, 5, 3, '#7a4a33'], [520, 92, 10, 5.5, '#57301f'], [80, 95, 7, 4, '#5a3120'], [720, 108, 9, 5, '#4f2a1b'], [260, 112, 6, 3.5, '#4f2a1b'], [350, 44, 3, 2, '#6a3d2a']])}
+</svg>`;
+const JOANINHA = `<svg viewBox="0 0 24 18" width="22" height="17"><circle cx="19" cy="11" r="3.6" fill="#2b1d16"/><ellipse cx="11" cy="11" rx="8" ry="6.4" fill="#e2412f"/><path d="M11 4.6v12.8" stroke="#2b1d16" stroke-width="1"/><circle cx="7.4" cy="9" r="1.4" fill="#2b1d16"/><circle cx="14.2" cy="13" r="1.4" fill="#2b1d16"/><circle cx="8" cy="14" r="1.1" fill="#2b1d16"/><circle cx="14.6" cy="8.4" r="1.1" fill="#2b1d16"/><ellipse cx="8" cy="7" rx="2" ry="1" fill="#fff" opacity=".35"/></svg>`;
+const BORBOLETA = `<svg viewBox="0 0 28 24" width="26" height="22"><g class="wl"><path d="M14 12C8 2 1 3 2 9c1 4 6 5 12 3z" fill="#e9b949"/><path d="M14 13c-5 1-10 5-7 8 3 2 6-3 7-8z" fill="#f2cf7a"/></g><g class="wr"><path d="M14 12c6-10 13-9 12-3-1 4-6 5-12 3z" fill="#e9b949"/><path d="M14 13c5 1 10 5 7 8-3 2-6-3-7-8z" fill="#f2cf7a"/></g><path d="M14 8v12" stroke="#3a2a22" stroke-width="1.7" stroke-linecap="round"/><path d="M14 8l-2-4M14 8l2-4" stroke="#3a2a22" stroke-width=".9" stroke-linecap="round"/></svg>`;
+const MINHOCA = `<svg viewBox="0 0 44 14" width="40" height="13"><path d="M3 8c5-5 9-5 13 0s9 5 13 0 7-4 10-1" stroke="#e39a86" stroke-width="4.2" fill="none" stroke-linecap="round"/><circle cx="40" cy="7.4" r=".8" fill="#5a3120"/></svg>`;
+const CARACOL = `<svg viewBox="0 0 34 24" width="30" height="21"><path d="M2 21h24c3 0 4-3 2-5l-3-3c0 4-3 6-7 6H4c-2 0-3 2-2 2z" fill="#ead1ac"/><path d="M27 14l3-7M25 14l1-7" stroke="#c9a57e" stroke-width="1.4" stroke-linecap="round"/><circle cx="30" cy="7" r="1.2" fill="#5a3120"/><circle cx="26" cy="7" r="1.1" fill="#5a3120"/><circle cx="14" cy="12" r="8" fill="#a8693f"/><path d="M14 12m0-4.4a4.4 4.4 0 1 1-4.4 4.4a2.6 2.6 0 1 1 2.6 2.6" fill="none" stroke="#ead1ac" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const chaoPagina = () => S.config && S.config.bichos === false ? '' : `<div class="chao" aria-hidden="true">${GROUND_PAGE}<span class="bicho caracol">${CARACOL}</span><span class="bicho minhoca">${MINHOCA}</span><span class="bicho joaninha j2">${JOANINHA}</span></div>`;
+const chaoHero = () => `<div class="hero-chao" aria-hidden="true">${GROUND_HERO}${S.config.bichos === false ? '' : `<span class="bicho joaninha">${JOANINHA}</span>`}</div>${S.config.bichos === false ? '' : `<span class="bicho borboleta" aria-hidden="true">${BORBOLETA}</span>`}`;
 /* ---- Hoje ---- */
 const tMeta = (t, extra) => [esc(t.cat || ''), extra, t.hora ? '⏰ ' + t.hora : '', t.rep ? '↻ ' + REP[t.rep] : '', t.nota ? esc(t.nota.length > 40 ? t.nota.slice(0, 40) + '…' : t.nota) : ''].filter(Boolean).join(' · ');
 const emTxt = m => m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? pad(m % 60) : '');
@@ -687,14 +716,13 @@ function vAgora(d) {
   if (!fila.length) return `<div class="now-card now-ok ${ui.nowAnim}" id="nowCard"><div class="now-leaf">${icon('leaf', 28)}</div><div class="grow"><h2>Tudo feito por hoje</h2><p class="muted sm">${fe ? `${fe} coisa${fe > 1 ? 's' : ''} concluída${fe > 1 ? 's' : ''}. ` : ''}Descanse e prepare o amanhã.</p></div>${btn(icon('plus', 16) + ' Afazer', 'novaTarefa', '', 'sm')}</div>`;
   const it = fila[0], tot = fe + all.length, pos = fe + 1;
   const tags = it.tags.filter(Boolean).map(x => x[0] === '!' ? `<span class="pill bad">${esc(x.slice(1))}</span>` : `<span class="pill">${esc(x)}</span>`).join('');
-  const dot = it.dot ? `<span class="now-dot ${it.dot}"></span>` : `<span class="now-dot" style="background:${it.cor || 'var(--c-outro)'}"></span>`;
-  const prox = fila.slice(1, 3);
+  const prox = fila[1];
   return `<div class="now-card ${ui.nowAnim}" id="nowCard">
-    <div class="now-top"><span class="now-badge">${icon(it.ic, 14)} ${it.tipo}</span><span class="now-count tn">${pos} de ${tot}</span></div>
-    <div class="now-main">${dot}<div class="grow"><div class="muted sm">${esc(it.sub)}</div><h2>${esc(it.t)}</h2>${it.nota ? `<p class="muted sm now-nota">${esc(it.nota)}</p>` : ''}${tags ? `<div class="now-tags">${tags}</div>` : ''}</div></div>
-    <div class="now-act">${btn(icon('check', 18) + ' Concluir', 'nowDone', it.k, 'pri now-ok-btn')}${fila.length > 1 ? btn('Pular', 'nowSkip', it.k, 'ghost') : ''}${ui.pulados.length ? btn('Voltar', 'nowBack', '', 'ghost sm') : ''}</div>
+    <div class="now-top"><span class="now-badge ${it.tipo === 'Rotina' ? '' : 'terra'}">${icon(it.ic, 14)} ${it.tipo}</span><span class="sp"></span>${ui.pulados.length ? `<button class="now-back" data-a="nowBack">Voltar</button>` : ''}<span class="now-count tn">${pos}/${tot}</span></div>
+    <div class="now-main"><div class="muted sm">${esc(it.sub)}</div><h2>${esc(it.t)}</h2>${it.nota ? `<p class="muted sm now-nota">${esc(it.nota)}</p>` : ''}${tags ? `<div class="now-tags">${tags}</div>` : ''}</div>
+    <div class="now-act">${btn(icon('check', 20) + ' Concluir', 'nowDone', it.k, 'pri now-ok-btn')}${fila.length > 1 ? btn(icon('skip', 20), 'nowSkip', it.k, 'now-skip', 'aria-label="Pular" title="Pular"') : ''}</div>
     <div class="now-bar"><i style="width:${Math.round((pos - 1) / tot * 100)}%"></i></div>
-    ${prox.length ? `<div class="now-next"><span class="muted sm">Depois:</span>${prox.map(x => `<span class="now-n">${esc(x.t)}</span>`).join('<span class="muted">·</span>')}</div>` : ''}
+    ${prox ? `<p class="now-next"><span>Depois</span>${esc(prox.t)}</p>` : ''}
   </div>`;
 }
 const syncChip = () => {
@@ -782,7 +810,7 @@ function vHoje() {
     humor: () => card(icon('saude', 18) + ' Como você está', `<div class="fld"><span class="lbl">Humor agora (1 ruim, 5 ótimo)</span>${rate('humor', dia.humor, d)}</div>`),
     principio: () => (prin ? `<div class="card soft"><p class="lbl">Princípio do dia</p><p style="font-weight:600">${esc(prin.t)}</p>${prin.a ? `<p class="muted sm">${esc(prin.a)}</p>` : ''}</div>` : '')
   };
-  return `<section class="hero"><div class="hero-top"><div><p class="k">${icon('leaf', 15)}${esc(fmtLong(d).charAt(0).toUpperCase() + fmtLong(d).slice(1))}</p><h1>${sauda}, ${esc(c.nome)}</h1>${syncChip()}</div>${ring(progDia(d))}</div><div class="hero-now">${vAgora(d)}</div></section>` + instal + pedeNotif + hojeSec().filter(x => x.on && SEC[x.id]).map(x => SEC[x.id]()).join('');
+  return `<section class="hero"><div class="hero-top"><div><p class="k">${icon('leaf', 15)}${esc(fmtLong(d).charAt(0).toUpperCase() + fmtLong(d).slice(1))}</p><h1>${sauda}, ${esc(c.nome)}</h1>${syncChip()}</div>${ring(progDia(d))}</div><div class="hero-now">${vAgora(d)}</div>${chaoHero()}</section>` + instal + pedeNotif + hojeSec().filter(x => x.on && SEC[x.id]).map(x => SEC[x.id]()).join('');
 }
 
 /* ---- Rotina ---- */
@@ -1008,6 +1036,7 @@ function vAjustes() {
     card('Perfil e metas', f('nome', 'Nome', c.nome) + `<div class="grid2">${f('metaSono', 'Meta de sono (horas)', c.metaSono, '0.5')}${f('metaAgua', 'Meta de água (copos)', c.metaAgua, '1')}${f('metaTela', 'Meta de tela (minutos)', c.metaTela, '5')}${f('dizimoPct', 'Dízimo (% das entradas)', c.dizimoPct, '0.5')}${f('focoMin', 'Bloco de foco (minutos)', c.focoMin || 25, '5')}</div>`) +
     card(icon('ajustes', 20) + ' Personalizar', `<div class="fld"><span class="lbl">Cor do app</span><div class="sw big">${Object.keys(CORES).map(k => `<button class="swb ${(c.cor || 'verde') === k ? 'on' : ''}" data-a="cor" data-p="${k}" aria-label="${k}" title="${k[0].toUpperCase() + k.slice(1)}"><span style="background:${CORES[k][0]}"></span></button>`).join('')}</div></div>
       <div class="fld"><span class="lbl">Tamanho do texto</span><div class="seg">${[['normal', 'Normal'], ['grande', 'Grande']].map(([k, l]) => `<button class="${(c.fonte || 'normal') === k ? 'on' : ''}" data-a="fonte" data-p="${k}">${l}</button>`).join('')}</div></div>
+      <div class="fld"><span class="lbl">Bichinhos e chão de terra</span><div class="seg">${[[true, 'Mostrar'], [false, 'Esconder']].map(([k, l]) => `<button class="${(c.bichos !== false) === k ? 'on' : ''}" data-a="bichos" data-p="${k ? 1 : 0}">${l}</button>`).join('')}</div></div>
       <div class="fld"><span class="lbl">Animações</span><div class="seg">${[['on', 'Completas'], ['off', 'Reduzidas']].map(([k, l]) => `<button class="${(c.anim || 'on') === k ? 'on' : ''}" data-a="anim" data-p="${k}">${l}</button>`).join('')}</div></div>
       <div class="fld"><span class="lbl">O que aparece na tela Hoje (e em que ordem)</span><div class="secs">${hojeSec().map((x, i) => `<div class="sec-i ${x.on ? '' : 'off'}"><label class="chk grow"><input type="checkbox" data-a="secTog" data-p="${x.id}" ${x.on ? 'checked' : ''}> ${esc((SECS.find(y => y[0] === x.id) || [, x.id])[1])}</label><button class="ib" data-a="secUp" data-p="${i}" aria-label="Subir" ${i ? '' : 'disabled'}>${icon('up', 18)}</button><button class="ib" data-a="secDn" data-p="${i}" aria-label="Descer" ${i < c.hojeSec.length - 1 ? '' : 'disabled'}>${icon('down', 18)}</button></div>`).join('')}</div></div>
       <div class="fld"><label for="catsT">Áreas dos afazeres (separe por vírgula)</label><input id="catsT" type="text" value="${esc(catsT().join(', '))}" data-c="catsT"></div>`) +
@@ -1035,6 +1064,7 @@ function render() {
   else root.innerHTML = vApp();
   window.scrollTo(0, y);
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) el.focus(); ui.focus = null; }
+  if (!calmo() && document.querySelector('.main.enter')) document.querySelectorAll('.stat b').forEach(b => { const m = b.textContent.match(/^(\d+)(.*)$/); if (!m || +m[1] < 2) return; const n = +m[1], rest = m[2], t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(n * e) + rest; if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   const rp = document.querySelector('.ring .rp');
   if (rp) { const to = rp.dataset.to; requestAnimationFrame(() => requestAnimationFrame(() => { rp.setAttribute('stroke-dasharray', to); rp.style.opacity = parseFloat(to) > 0 ? '' : '0'; })); ui.ringFrom = ui.ringTo; }
   if (ui.pop) { const [a, p] = ui.pop; ui.pop = null; const el = [...document.querySelectorAll(`[data-a="${a}"],[data-c="${a}"]`)].find(x => (x.dataset.p || '') === p); if (el) { el.classList.add('pop'); el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true }); } }
@@ -1313,6 +1343,7 @@ A.shareRev = async () => {
 
 /* ajustes, notificações, instalação */
 C.cfg = (v, el) => { const k = el.dataset.k; if (k === 'nome') S.config.nome = v.trim() || S.config.nome; else if (v !== '' && !isNaN(Number(v)) && Number(v) > 0) S.config[k] = Number(v); touch('config'); softRender(); };
+A.bichos = p => { S.config.bichos = p === '1'; touch('config'); render(); };
 A.cor = p => { S.config.cor = p; touch('config'); render(); };
 A.fonte = p => { S.config.fonte = p; touch('config'); render(); };
 A.anim = p => { S.config.anim = p; touch('config'); render(); };

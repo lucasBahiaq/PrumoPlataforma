@@ -25,7 +25,7 @@
 /* Layout: barra lateral no computador, barra inferior no celular; um cartão por assunto. */
 :root{
   --bg:#fbfaf6; --surface:#ffffff; --surface2:#f6f4ee; --ink:#22261f; --muted:#6b6f62; --line:#ece8de;
-  --accent:#3d8a1f; --accent-ink:#ffffff; --accent-soft:#eef5e4; --earth:#8a6a4a; --sand:#efe6d2; --leaf:#8fd14f; --leaf2:#6cb93a; --gold:#e9b949; --cream:#f6e4b8;
+  --accent:#3d8a1f; --accent-ink:#ffffff; --accent-soft:#eef5e4; --earth:#7a5536; --sand:#efe6d2; --soil:#3a2a22; --clay:#a87a4f; --leaf:#8fd14f; --leaf2:#6cb93a; --gold:#e9b949; --cream:#f6e4b8;
   --good:#2f8a3e; --good-soft:#e6f5e8; --warn:#9a6200; --warn-soft:#fdf3dc; --bad:#c23b3b; --bad-soft:#fdecec;
   --shadow:0 1px 2px rgba(24,34,26,.04),0 6px 20px rgba(24,34,26,.05);
   --shadow-lg:0 2px 6px rgba(24,34,26,.05),0 18px 40px rgba(24,34,26,.10);
@@ -41,7 +41,7 @@
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --bg:#12140f; --surface:#1a1d16; --surface2:#21251c; --ink:#ecebe2; --muted:#a3a593; --line:#2d3126; --earth:#c9a57e; --sand:#2a2a20;
+    --bg:#12140f; --surface:#1a1d16; --surface2:#21251c; --ink:#ecebe2; --muted:#a3a593; --line:#2d3126; --earth:#c9a57e; --sand:#2a2a20; --soil:#e9dccb; --clay:#c9a57e;
     --accent:#8fd14f; --accent-ink:#0e130f; --accent-soft:#1d2c17;
     --good:#5fd07a; --good-soft:#15301c; --warn:#e5b04a; --warn-soft:#382b11; --bad:#ef7676; --bad-soft:#3b1b1b;
     --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-lg:0 18px 40px rgba(0,0,0,.4);
@@ -51,7 +51,7 @@
   }
 }
 :root[data-theme="dark"]{
-  --bg:#12140f; --surface:#1a1d16; --surface2:#21251c; --ink:#ecebe2; --muted:#a3a593; --line:#2d3126; --earth:#c9a57e; --sand:#2a2a20;
+  --bg:#12140f; --surface:#1a1d16; --surface2:#21251c; --ink:#ecebe2; --muted:#a3a593; --line:#2d3126; --earth:#c9a57e; --sand:#2a2a20; --soil:#e9dccb; --clay:#c9a57e;
   --accent:#8fd14f; --accent-ink:#0e130f; --accent-soft:#1d2c17;
   --good:#5fd07a; --good-soft:#15301c; --warn:#e5b04a; --warn-soft:#382b11; --bad:#ef7676; --bad-soft:#3b1b1b;
   --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-lg:0 18px 40px rgba(0,0,0,.4);
@@ -110,7 +110,7 @@ button{cursor:pointer}
 
 /* cartão de destaque da tela Hoje */
 .hero{background:var(--hero);color:var(--ink);border:1px solid var(--hero-line);border-radius:24px;padding:20px 20px 30px;display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
-.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:url(/icons/hills.svg) no-repeat bottom/100% 100%;pointer-events:none;opacity:.9}
+
 .hero h1{font-size:1.65rem}
 .hero .k{color:var(--muted);font-size:.9rem;font-weight:600}.hero .k::first-letter{text-transform:uppercase}
 .hero-top{display:flex;align-items:center;gap:12px;justify-content:space-between;position:relative;z-index:1}
@@ -394,6 +394,83 @@ input[type=email],input[type=password]{width:100%;border:1px solid var(--line);b
 .empty{font-style:normal}
 .empty::before{content:"";display:block;width:34px;height:34px;margin:0 auto 6px;background:url(/icons/sprout.svg) no-repeat center/contain;opacity:.75}
 .card.soft{background:linear-gradient(170deg,var(--accent-soft),var(--surface2))}
+
+/* detalhes marrons de terra */
+h1,.now-main h2,.hero h1{color:var(--soil)}
+.card-h h2{color:var(--soil)}
+.tl-h,.grp,.now-count,.lbl,.fld label{color:var(--earth)}
+.stat span{color:var(--earth)}
+.cb{border-color:#d9cbb4}
+.btn.ghost{color:var(--earth)}
+.now-act .btn.ghost{border-color:#e6dac6}
+.now-next .muted{color:var(--clay)}
+.now-badge.terra{color:var(--earth);background:var(--sand)}
+.now-bar{background:var(--sand)}
+.prog{background:var(--sand)}
+.ring circle:first-child{stroke:var(--sand)!important}
+.hero{border-color:#e6dcc8}
+.hero::after{height:78px}
+.bottom{border-top:2px solid var(--sand)}
+.side{border-right:2px solid var(--sand)}
+.side .brand{color:var(--soil)}
+.mbar{color:var(--soil)}
+.chip-sync{border-color:#e6dac6;color:var(--earth)}
+.card-h h2 svg.ic{color:var(--accent)}
+.stat:nth-child(even) svg{color:var(--earth);background:var(--sand)}
+.card:nth-of-type(even) .card-h h2 svg{color:var(--earth);background:var(--sand)}
+.fd-i{background:var(--sand);color:var(--earth)}
+.toast{background:var(--soil);color:#fbfaf6}
+hr{border-top-color:var(--sand)!important}
+::selection{background:#ecdcc2}
+
+/* v4.3: chão em camadas, bichinhos, cartão do topo mais limpo */
+.hero{padding:20px 20px 62px}
+.hero::after{display:none}
+.hero-chao{position:absolute;left:0;right:0;bottom:0;height:60px;z-index:0;pointer-events:none}
+.gr{display:block;width:100%;height:100%}
+.capim{transform-box:fill-box;transform-origin:50% 100%;animation:vento 5s ease-in-out infinite}
+@keyframes vento{0%,100%{transform:skewX(0)}50%{transform:skewX(-5deg)}}
+.bicho{position:absolute;pointer-events:none;line-height:0}
+.bicho svg{display:block}
+.hero-chao .joaninha{bottom:37px;left:-30px;animation:anda 42s linear -9s infinite}
+.joaninha svg{animation:passo .35s ease-in-out infinite alternate}
+@keyframes anda{from{left:-30px}to{left:calc(100% + 30px)}}
+@keyframes passo{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-1.5px) rotate(2deg)}}
+.borboleta{top:54px;left:56%;z-index:0;animation:voa 17s ease-in-out infinite}
+@keyframes voa{0%{transform:translate(0,0) rotate(-8deg)}20%{transform:translate(-70px,-26px) rotate(6deg)}45%{transform:translate(-26px,-44px) rotate(-5deg)}70%{transform:translate(46px,-16px) rotate(9deg)}100%{transform:translate(0,0) rotate(-8deg)}}
+.borboleta .wl,.borboleta .wr{transform-origin:14px 12px;animation:asa .26s ease-in-out infinite alternate}
+@keyframes asa{from{transform:scaleX(1)}to{transform:scaleX(.2)}}
+.chao{position:relative;height:190px;margin:10px -16px calc(-110px - env(safe-area-inset-bottom));overflow:hidden;flex:none}
+@media (min-width:900px){.chao{margin:10px 0 -60px;border-radius:24px 24px 0 0}}
+.chao .caracol{top:12px;left:-40px;animation:anda 90s linear -35s infinite}
+.chao .caracol svg{animation:rasteja 1.6s ease-in-out infinite}
+@keyframes rasteja{0%,100%{transform:scaleX(1)}50%{transform:scaleX(1.07)}}
+.chao .j2{top:17px;left:-30px;animation:anda 55s linear -40s infinite}
+.chao .minhoca{top:96px;left:30%;animation:cava 9s ease-in-out infinite}
+.minhoca svg{animation:mexe .9s ease-in-out infinite alternate;transform-origin:0 50%}
+@keyframes cava{0%,100%{transform:translateX(0)}50%{transform:translateX(70px)}}
+@keyframes mexe{from{transform:scaleX(1) scaleY(1)}to{transform:scaleX(.86) scaleY(1.18)}}
+.now-main{display:flex;flex-direction:column;gap:2px}
+.now-main h2{font-size:1.32rem;line-height:1.2}
+.now-act{flex-wrap:nowrap}
+.now-skip{width:52px;min-width:52px;min-height:52px;padding:0;border-radius:16px;background:var(--sand);border-color:transparent;color:var(--earth)}
+.now-ok-btn{min-height:52px;border-radius:16px}
+.now-back{border:0;background:none;color:var(--earth);font-weight:700;font-size:.8rem;padding:4px 8px;border-radius:8px}
+.now-back:hover{background:var(--sand)}
+.now-next{display:flex;gap:8px;align-items:baseline;font-size:.88rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+.now-next span{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--clay);flex:none}
+.now-top .sp{flex:1}
+@media (max-width:600px){
+  .hero{padding:16px 16px 58px;border-radius:22px}
+  .hero h1{font-size:1.42rem}
+  .ring,.ring svg{width:58px;height:58px}
+  .now-card{padding:14px;gap:12px;border-radius:18px}
+  .now-tags .pill{font-size:.72rem}
+}
+/* campos de data e hora no celular */
+input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left;line-height:1.3}
+input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.grid2>*,.half{min-width:0}
 </style>
 </head>
 <body>
